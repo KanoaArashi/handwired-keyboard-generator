@@ -2,13 +2,15 @@
 
 把鍵帽排列轉成手工飛線鍵盤的全套圖檔：3D 列印定位板、漆包線走線圖、裁線表、QMK 與 Vial 韌體設定。整個工具是一個網頁檔，不用安裝。
 
+**直接使用：<https://kanoaarashi.github.io/handwired-keyboard-generator/>**
+
 ![3D 預覽，正面](docs/preview-front.png)
 
 ![3D 預覽，背面走線](docs/preview-back.png)
 
 ## 使用
 
-1. 打開 [`index.html`](index.html)，按右上角的下載圖示（Download raw file），再用 Chrome 或 Edge 打開下載的檔案。
+1. 用 Chrome 或 Edge 打開上面的網址。要離線使用，就下載 [`index.html`](index.html)，再用瀏覽器打開。
 2. 「1 排列」：選範例，拖曳按鍵，設定每顆鍵的功能。
 3. 「2 定位板」：按「存 3D 列印檔」。先印試片，再印整塊。
 4. 「3 走線與焊接」：存走線圖和韌體資料包。
