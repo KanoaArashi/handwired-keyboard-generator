@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手工飛線鍵盤產生器</title>
+<meta name="claude:search" content="把鍵帽排列轉成定位板與漆包線走線圖的工具。使用者拖曳或輸入鍵位（0.25u 或 0.1u 吸附），頁面即時生成定位板開孔、列線與欄線走法、Raspberry Pi Pico 腳位表，並匯出 3D 列印用的 STL、DXF、SVG、CSV 與 QMK 設定檔。支援一體式與左右分離式，可拖曳主控位置，可加入可自訂功能的 EC11 旋鈕。白底、銅色與藍色線路。又稱 handwired keyboard plate and matrix generator。">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17120f);--ink:light-dark(#1d1512,#f4ebe5);--mut:light-dark(#6a5a52,#b9a79c);--line:light-dark(#d9cdc6,#463a33);--band:light-dark(#8f3f14,#5e290d);--plate:light-dark(#f1ece8,#2a221d);--cap:light-dark(#fff,#3a302a);--row:light-dark(#b34d12,#f08a45);--col:light-dark(#1257a6,#6db1ff);--bad:light-dark(#b00020,#ff8a95);--sel:light-dark(#ffe3cf,#6b3413);--key:light-dark(#7a5a10,#d9b45a);--enc:light-dark(#8a2b7a,#e58ad6);--dio:light-dark(#e08a2e,#f0a04b);--h1:light-dark(#dfe9f4,#24364a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:12px 16px 0}header .in{display:flex;flex-wrap:wrap;align-items:end;column-gap:28px}
+.in{max-width:1240px;margin:auto}
+h1{font-size:24px;line-height:1.2;font-weight:800;margin:0 0 10px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:#fff;border-radius:6px 6px 0 0;font-weight:700}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{padding:16px}
+button,select,input{font:inherit;font-size:16px;min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--band);color:#fff;border-color:var(--band);font-weight:700}
+:focus-visible{outline:3px solid var(--col);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+label{display:grid;gap:2px;font-size:14px;color:var(--mut)}
+label input{width:96px}label input[type=range]{width:150px;padding:0;accent-color:var(--row)}
+#stage{width:100%;display:block;touch-action:none;max-height:66vh;border:1px solid var(--line);border-radius:6px}
+#stage text{font-family:inherit;user-select:none;pointer-events:none}
+#bankbar,#ekey{display:contents}.end{display:flex;flex-wrap:wrap;gap:10px;margin-inline-start:auto}.key{cursor:grab}#stage.free{overflow:visible;position:relative;z-index:5}#symn{margin:0 0 10px;font-weight:700}#mxw{margin:0 0 10px;font-weight:700;color:var(--bad)}
+#c3{display:block;width:100%;height:min(66vh,760px,78vw);border-radius:6px;touch-action:none;cursor:grab;background:#dedbd7}#c3:active{cursor:grabbing}#v3 button{padding:6px 14px}#bare[aria-pressed=true]{background:var(--band);border-color:var(--band);color:#fff;font-weight:700}
+.one #stage{max-height:46vh;position:sticky;top:0;z-index:2;background:var(--bg)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}#ops button,#pal .seg button{padding:6px 12px}#cats,#caps,#noneb{margin-top:10px}
+.box{background:var(--plate);border-radius:6px;padding:12px 14px}.ttl{align-self:center;margin-inline-end:6px}.hint{flex-basis:100%;margin:0;font-size:15px}
+#bestbar{align-items:center}#nowl{min-width:11em}#best{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}#best:empty{display:none}#best button{text-align:start;display:grid;gap:2px;padding:10px 14px;line-height:1.35}#best b{font-size:20px}#best span{font-size:15px}#best small{font-size:14px;color:var(--mut)}#best [aria-pressed=true]{border-color:var(--row);border-width:2px;padding:9px 13px;background:var(--sel)}
+#ops button[aria-expanded=true],#pal button[aria-pressed=true]{background:var(--band);border-color:var(--band);color:#fff;font-weight:700}
+#edit{min-height:67px;align-items:center}#edit label,#edit button{align-self:end}#who{margin:0;font-weight:700;flex:1 1 320px}#cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}#cats button{padding:4px!important;line-height:1.25;font-size:15px}#who.bad{color:var(--bad)}
+#caps{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px}#caps.lay{grid-template-columns:repeat(auto-fill,minmax(216px,1fr))}
+#caps button{position:relative;padding:4px 6px;min-height:48px;background:var(--cap);overflow-wrap:anywhere;line-height:1.25}#caps b{font-weight:600}#caps small{display:block;font-size:13px;color:var(--mut)}
+#caps button[aria-pressed=true] small{color:#fff}#caps.lay button{text-align:start;padding:6px 12px}#caps.idle b{opacity:.55}
+#caps [data-u]{background:var(--sel)}#caps [data-u]::after{content:attr(data-u);position:absolute;inset:1px 5px auto auto;font-size:12px;color:var(--row);font-weight:700}#caps [aria-pressed=true]::after{color:#fff}
+#help{margin-top:20px;border-top:1px solid var(--line)}details{border-bottom:1px solid var(--line)}summary{cursor:pointer;min-height:44px;padding:10px 2px;font-weight:700}details>*:last-child{margin-bottom:14px}details p{margin:0 0 10px}
+#st{display:flex;flex-wrap:wrap;gap:10px;align-items:start;margin:10px 0 12px}#msg{flex:1 1 420px;min-height:44px;padding:10px 14px;border-radius:6px;background:var(--plate)}
+#msg.bad{color:var(--bad);font-weight:700}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr[data-n]{cursor:pointer}tr.on{background:var(--sel)}
+code{font-size:14px;background:var(--plate);padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}ol,ul{margin:0;padding-inline-start:1.4em}li{margin-bottom:8px}
+[hidden]{display:none!important}
+#out{width:100%;height:160px;font:13px/1.4 monospace}
+.r{color:var(--row);font-weight:700}.c{color:var(--col);font-weight:700}.k{color:var(--key);font-weight:700}.e{color:var(--enc);font-weight:700}
+@media(max-width:760px){#cats{grid-template-columns:repeat(3,minmax(0,1fr))}#caps{grid-template-columns:repeat(auto-fill,minmax(56px,1fr))}#msg{flex-basis:100%}#who{min-height:3.1em;flex-basis:100%}.end{margin-inline-start:0}h1{font-size:22px;margin-bottom:6px}nav button{padding:6px 10px}}
+</style></head><body>
+<header><div class="in"><h1>手工飛線鍵盤產生器</h1>
+<nav role="tablist"><button role="tab" id="t1" data-t="1">1 排列</button><button role="tab" id="t2" data-t="2">2 定位板</button><button role="tab" id="t3" data-t="3">3 走線與焊接</button><button role="tab" id="t4" data-t="4">4 3D 預覽</button></nav></div></header>
+<main class="in">
+<div class="bar" id="all">
+<label data-p="1">範例<select id="preset"></select></label>
+<label id="syml" data-p="1">左右對稱<select id="sym"><option value="0">不強制</option><option value="1">板子對稱</option><option value="2">板子和鍵位都對稱</option></select></label>
+<button id="add" data-p="1">加一顆鍵</button><button id="addk" data-p="1">加一顆旋鈕</button>
+<label id="hl" data-p="23">哪一半<select id="cur"><option value="0">左半</option><option value="1">右半</option></select></label>
+<label data-m="print">軸孔寬<select id="hw"></select></label>
+<label data-p="24">鏤空風格<select id="holes"><option value="grid">規則</option><option value="bone">仿生</option></select></label>
+<div class="seg" id="v3" data-p="4" role="group" aria-label="看哪一面"><button data-v="tilt">斜看</button><button data-v="front">正面</button><button data-v="back">背面</button></div>
+<button id="bare" data-p="4" aria-pressed="false">拿掉鍵帽</button>
+<label data-p="4">鍵帽顏色<select id="capc"><option value="black">黑</option><option value="white">白</option><option value="grey">灰</option><option value="cream">米</option><option value="navy">深藍</option></select></label><label data-p="4">定位板顏色<select id="platec"><option value="black">黑</option><option value="white">白</option><option value="grey">灰</option></select></label>
+<button id="v3i" data-p="4">放大</button><button id="v3o" data-p="4">縮小</button>
+<button id="next" data-p="3">下一條線</button><button id="prev" data-p="3">上一條</button><button id="allw" data-p="3">顯示全部</button>
+<span class="end"><button id="undo">復原</button><button id="redo">重做</button>
+<button id="s0" class="pri" data-m="print">存 3D 列印檔</button><button id="s1" class="pri" data-m="laser">存定位板 DXF</button>
+<button id="s3" class="pri" data-p="3">存走線圖</button><button id="s6" class="pri" data-p="3">存韌體資料包</button><button id="s7" class="pri" data-p="4">存成圖片</button></span>
+</div>
+<div id="desk"><svg id="stage" role="img" aria-label="鍵盤圖面"></svg><canvas id="c3" role="img" aria-label="鍵盤 3D 預覽" hidden></canvas>
+<div id="st"><div id="msg" role="status"></div><div class="seg" id="ops" data-p="123" role="group" aria-label="設定"><button data-o="mcu">主控</button><button data-o="bank">二極體</button><button data-o="wire" data-p="3">走線</button><button data-o="more">其他設定</button></div></div><p id="symn" role="status"></p>
+<div class="bar box" data-q="mcu"><b class="ttl" id="mcut"></b>
+<label id="boardl">主控板<select id="board"><option value="pico">Raspberry Pi Pico（RP2040，26 支腳）</option></select></label><label>位置<select id="side"><option value="top"></option><option value="bottom"></option><option value="right"></option><option value="left"></option></select></label>
+<label>對齊<select id="mal"><option value="">自由位置</option><option value="0">預設</option><option value="t"></option><option value="c"></option><option value="b"></option></select></label><label><span id="mgxl"></span><input id="mgx" inputmode="decimal"></label><label><span id="mgyl"></span><input id="mgy" inputmode="decimal"></label>
+<label>USB<select id="usb"><option value="up"></option><option value="down"></option><option value="left"></option><option value="right"></option></select></label><button id="spin">轉 90°</button><label>軌跡球腳位<select id="ball"><option value="1">預留 4 支</option><option value="0">不預留</option></select></label></div>
+<div class="bar box" data-q="bank"><b class="ttl" id="bankt"></b>
+<label>排法<select id="dio"><option value="bank">集中成一排</option><option value="key">每鍵旁</option></select></label><span id="bankbar"><label>位置<select id="bs"><option value="top"></option><option value="bottom"></option><option value="right"></option><option value="left"></option><option value="auto">和主控同一側</option></select></label><label><span id="bgxl"></span><input id="bgx" inputmode="decimal"></label><label><span id="byl"></span><input id="by" inputmode="decimal"></label><button id="b0">回預設位置</button><label data-m="print">夾槽寬<select id="dw"></select></label></span></div>
+<div class="bar box" data-q="mcu bank" id="bestbar"><b class="ttl" id="nowl"></b><button id="find">自動找最短</button><div id="best"></div></div>
+<div class="bar box" data-q="wire"><b class="ttl" id="wiret"></b>
+<label class="w1">這條線的圓角<select id="wr"><option value="0">折角</option><option value="2">2 mm</option><option value="5">5 mm</option><option value="10">10 mm</option><option value="20">20 mm</option></select></label><button id="wdel" class="w1">刪除轉折點</button><button id="wauto" class="w1">這條線恢復自動</button><button id="wall">全部恢復自動</button>
+<button id="zi">放大</button><button id="zo">縮小</button><button id="zf">看全圖</button>
+<p class="hint">點一條線就能改。拖圓點移動轉折，拖菱形移動整段，在線上再點一下多一個轉折。紅圈代表太近或交叉，移開才能匯出。</p></div>
+<div class="bar box" data-q="more">
+<label data-p="1">形式<select id="split"><option value="0">一體式</option><option value="1">分離式（左右兩半）</option></select></label><label data-p="1">挪動單位<select id="snap"><option value="0.25">0.25u（4.7625 mm）</option><option value="0.1">0.1u（1.905 mm）</option></select></label><label data-p="1">新鍵寬度<select id="nw"></select></label><label data-p="1">定位板外框<select id="plate"><option value="1">顯示</option><option value="0">隱藏</option></select></label>
+<label data-p="2">定位板做法<select id="make"><option value="print">3D 列印</option><option value="laser">雷射切割</option></select></label><label data-p="2">外框<select id="form"><option value="fit">貼著零件走</option><option value="rect">長方形</option></select></label><label data-m="print">列印平台<select id="bed"><option value="180">180 × 180 mm</option><option value="220">220 × 220 mm</option><option value="256">256 × 256 mm</option><option value="300">300 × 300 mm</option><option value="350">350 × 350 mm</option></select></label><label data-m="laser">雷切補償（每邊 mm）<input id="kerf" inputmode="decimal" value="0"></label><button id="s2" data-m="laser">存定位板 SVG（1:1）</button>
+<label data-p="3">線徑<select id="d"><option value="0.8">0.8 mm</option><option value="1">1.0 mm</option><option value="1.2">1.2 mm</option><option value="1.5">1.5 mm</option></select></label><label data-p="3">轉角<select id="round"><option value="2">圓角</option><option value="0">折角</option></select></label><label data-p="3">視角<select id="view"><option value="back">背面（焊接時看到的）</option><option value="front">正面俯視</option></select></label><label data-p="3">顯示顏色<select id="look"><option value="two">列欄分色</option><option value="cu">全部銅色</option></select></label><button id="s4" data-p="3">存走線 DXF</button><button id="s5" data-p="3">存裁線焊點表 CSV</button>
+</div>
+<div id="pal" data-p="1">
+<div class="bar" id="edit"><p id="who" role="status"></p><span id="ekey"><label>X（u）<input id="kx" inputmode="decimal"></label><label>Y（u）<input id="ky" inputmode="decimal"></label><label id="kwl">寬度<select id="kw"></select></label><button id="half">換到另一半</button><button id="del">刪除</button></span></div>
+<div class="bar" id="knob"><div class="seg" id="acts" role="group" aria-label="旋鈕動作"><button data-s="tl"></button><button data-s="tr"></button><button data-s="c"></button></div>
+<label>左右轉一次設定<select id="er"></select></label><label>旋鈕帽直徑<select id="ed"><option value="12">12 mm</option><option value="15">15 mm</option><option value="18">18 mm</option><option value="20">20 mm</option><option value="25">25 mm</option><option value="30">30 mm</option></select></label></div>
+<div class="seg" id="lays" role="group" aria-label="圖層"><button data-l="0"></button><button data-l="1"></button><button data-l="2"></button><button data-l="3"></button></div>
+<div class="seg" id="cats" role="group" aria-label="鍵位分類"></div>
+<div id="caps"></div>
+<div class="seg" id="noneb"><button id="none">設成空鍵</button><button id="trns">沿用下層</button></div>
+</div></div>
+<div id="help">
+<details data-p="1"><summary>操作說明</summary><ul><li>拖曳按鍵，或選取後用方向鍵移動。Delete 刪除。</li><li>點一顆鍵，再點下面的鍵位，會自動跳到下一顆。旋鈕的左轉、右轉、按下各自設定。</li><li>鍵不夠用就放到第 1 到 3 層。第 0 層要有一顆「層1」才切得過去。淡色字代表沿用第 0 層。</li><li>鍵位右上角的小數字，是它已經放在第幾層。</li><li>主控和二極體排直接拖曳，可以拖到按鍵的上、下、左、右。靠近對齊位置會出現對齊線。點一下可以填數字、轉方向，或按「自動找最短」。</li><li>分離式的顏色代表哪一半，拖到另一塊板就換半。兩塊板的間隔不影響尺寸。</li><li>「左右對稱」選「板子和鍵位都對稱」後，改一半，另一半跟著動。鍵的功能仍然各自設定。</li><li>實體試排量到的位置：點那顆鍵，填 X、Y。原點是最左上角，1u = 19.05 mm。</li><li id="snapnote"></li></ul></details>
+<details data-p="2"><summary>尺寸</summary><table id="dim"></table></details>
+<details data-m="print"><summary>列印順序</summary><ol><li>存檔，先印「公差試片」。首層 0.2 mm、層高 0.2 mm、外牆 4 圈、填充 100%。正面朝下，不用支撐，不要翻面。</li><li>從試片第 3 格開始壓軸體。背面看得到兩側各一個卡筍彈出孔邊，而且拔鍵帽時軸體不動，就是過關。會動，換小一格。壓不進去，換大一格。</li><li>在上面「軸孔寬」選過關的那一格，重新存檔，用同樣的列印設定印定位板。</li><li>二極體用 1N4148（DO-35 玻璃封裝）。先印「二極體試片」，從第 3 格開始，把接腳壓進夾槽。倒過來輕甩不會掉，就是過關。會掉，換窄一格。壓不到底，換寬一格。再點「二極體」，在「夾槽寬」選過關的那一格。</li><li>支撐柱和螺絲柱一樣高。外殼底部做成平的，鎖上後柱子要貼到底，打字的力才傳得下去。</li><li>排列、走線、鏤空風格改過，外框、螺絲孔、支撐柱的位置會跟著變。定位板、走線、韌體要一起重新存檔。</li></ol></details>
+<details data-m="laser"><summary>下單前</summary><ul><li>板厚 1.2 到 1.5 mm。更厚，軸體卡榫扣不住。</li><li>材質用 FR4 或其他絕緣板。金屬板會讓破皮的漆包線短路。</li><li>先切一塊含 1 個軸孔的試片，試裝後才切整片。</li><li>雷射切割的板子沒有支撐柱，底下要自己墊高至少 10 mm。</li><li>雷射切割的板子沒有二極體夾座和窗口。把 1:1 走線圖貼在平板上當治具，擺好二極體再焊。</li></ul></details>
+<details data-p="3"><summary>線表</summary><p id="chk"></p><p><span id="kinds"></span></p><div class="scroll"><table id="nets"></table></div></details>
+<details data-p="3"><summary>焊接順序</summary><ol><li>漆包線要買「直焊型」聚氨酯漆（規格寫 polyurethane、UEW 或 IEC 60317-20）。聚醯亞胺等耐熱漆不能直焊。</li><li>軸體用凱華 Choc V2（十字軸心）。從正面看，<span id="sdirh"></span>兩支靠在一起的銅腳朝<b id="sdir"></b>，外殼的 kailh 字樣朝<b id="slogo"></b>。</li><li>三腳軸的第三支腳（對角單獨那支）沒有接點，焊線只用另外兩支。軸裝進定位板後，把第三支腳剪到和軸體底部齊平，線才過得去。圖上打紅叉的就是它。</li><li>按線表裁線並拉直。焊點位置先離開軸體，用 390 °C 以上的烙鐵鍍錫，直到漆皮退掉，再碰軸腳。退漆會冒煙，全程開抽風。</li></ol><ol id="sbank" start="5"><li>先裝二極體：接腳拉直，剪成總長 12 mm，玻璃在正中間。從板子背面壓進夾槽，壓接腳，不要壓玻璃。色帶全部朝外，也就是遠離按鍵的那一側。裝完翻到正面，每顆玻璃都要在窗口中間。</li><li>用<span class="chain"></span>把色帶端串起來，線壓在接腳上面焊。焊點要留在凹槽裡。</li><li>焊單鍵線（下層）。每條只能接一顆鍵、一顆二極體，不可合併。從最靠近二極體的鍵焊起。</li></ol><ol id="skey" start="5"><li>每顆軸焊一顆 1N4148。無色帶端接靠近板上緣的軸腳，色帶端朝下。</li><li>焊列線（下層），接二極體色帶端。</li></ol><ol id="slast" start="7"><li>最後焊<span class="cross"></span>（上層）。交叉處靠漆皮絕緣，不可加熱。</li><li id="senc">旋鈕用 EC11（帶按壓、M7 螺牙軸套）。先剪掉本體兩側的固定片，軸套穿過板子的 7.2 mm 孔，三支腳那側朝板子上緣，墊片與螺帽鎖緊後再焊。三支腳的中間腳是接地，接地線再往下接到按壓開關的一支腳。旋鈕的接腳比銅線遠離板子約 4 mm，把線尾往後彎到接腳旁再焊。旋鈕不需要二極體。轉動方向相反時，對調 A 相與 B 相兩條線。</li><li>每焊完一條，用電表量：線的末端到每個焊點要導通，到其他線不可導通。</li><li>主控不穿孔：Pico 板邊的焊盤和線頭各自先上錫，再把線貼在焊盤上加熱。相鄰焊盤中心只隔 2.54 mm，焊完逐一量測有沒有短路。</li></ol></details>
+<details data-p="3" id="link"><summary>兩半之間的連線</summary><p id="linkt"></p></details>
+<details data-p="3"><summary>編譯與燒錄（Vial）</summary><ol id="flash"></ol><p id="flash2"></p></details>
+</div>
+<div id="fall" hidden><p>無法直接存檔，請複製以下內容並存成 <b id="fn"></b>。</p><textarea id="out" readonly></textarea><button id="copy">複製</button></div>
+</main>
+<script id="core">

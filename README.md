@@ -1,0 +1,82 @@
+# 手工飛線鍵盤產生器
+
+把鍵帽排列轉成手工飛線鍵盤的全套圖檔：3D 列印定位板、漆包線走線圖、裁線表、QMK 與 Vial 韌體設定。整個工具是一個網頁檔，不用安裝。
+
+![3D 預覽，正面](docs/preview-front.png)
+
+![3D 預覽，背面走線](docs/preview-back.png)
+
+## 使用
+
+1. 打開 [`index.html`](index.html)，按右上角的下載圖示（Download raw file），再用 Chrome 或 Edge 打開下載的檔案。
+2. 「1 排列」：選範例，拖曳按鍵，設定每顆鍵的功能。
+3. 「2 定位板」：按「存 3D 列印檔」。先印試片，再印整塊。
+4. 「3 走線與焊接」：存走線圖和韌體資料包。
+5. 「4 3D 預覽」：看成品樣子。
+
+排列、走線或鏤空風格改過以後，定位板、走線圖、韌體要一起重新存檔，不能混用新舊檔案。
+
+## 支援的零件
+
+| 零件 | 規格 |
+|---|---|
+| 主控 | Raspberry Pi Pico（RP2040），有線 |
+| 軸體 | 凱華 Choc V2 三腳軸（矮軸、十字軸心）。MX 和 Choc V1 不能用 |
+| 二極體 | 1N4148，DO-35 玻璃封裝 |
+| 銅線 | 可直焊的聚氨酯漆包線，建議 0.8 mm |
+| 旋鈕 | EC11，帶按壓、M7 螺牙軸套 |
+
+### 軸體方向
+
+三腳軸只焊 ① 和 ②。第三支腳剪到和軸體底部齊平，否則會擋到銅線。
+
+![軸體方向](docs/switch-pins.png)
+
+## 範例
+
+[`examples/分離42-仿生`](examples/分離42-仿生)：分離式 42 鍵、仿生鏤空、二極體在按鍵上方。內容有定位板 STL、試片、走線圖、線表、韌體資料包。
+
+## 編譯韌體
+
+需要 Linux。Windows 請用 WSL（沒有測試過）。
+
+```sh
+sudo apt install git make gcc-arm-none-eabi libnewlib-arm-none-eabi python3-venv unzip
+bash tools/build-vial.sh 韌體資料包.zip 輸出資料夾
+```
+
+分離式會得到左右兩個 UF2 檔，左半燒左半的，右半燒右半的。
+
+## 修改原始碼
+
+需要 Node.js 18 以上，不用裝其他套件。
+
+```sh
+node build.mjs        # 合併成 index.html
+node test/check.mjs   # 檢查走線、軸腳、定位板網格，約 20 秒
+```
+
+| 檔案 | 內容 |
+|---|---|
+| `src/core.js` | 排列、矩陣、走線、檢查、DXF、韌體輸出 |
+| `src/form.js` | 定位板外框、鏤空、螺絲位置 |
+| `src/solid.js` | 定位板的 3D 列印模型 |
+| `src/view3d.js` | 3D 預覽 |
+| `src/page.head.html`、`src/page.ui.js` | 頁面和操作 |
+| `vendor/` | 第三方程式庫與授權 |
+
+不要直接改 `index.html`，它會被 `build.mjs` 覆蓋。
+
+## 目前狀態與限制
+
+- 走線、強度、網格都只用程式檢查過。範例韌體可以編譯。**還沒有實際列印、焊接、燒錄過。** 先印試片，焊一小塊測試，再做整把。
+- 主控只支援 Pico。還沒有 nRF52840、軌跡球開孔。
+- 不支援旋轉的按鍵。2u 以上的鍵沒有衛星軸，按邊緣會傾斜。
+- 定位板底下要有平面支撐，外殼底部請做成平的。
+
+## 第三方授權
+
+- [three.js](https://threejs.org) 0.188.0，MIT，[`vendor/three.LICENSE`](vendor/three.LICENSE)
+- [earcut](https://github.com/mapbox/earcut) 3.3.0，ISC，[`vendor/earcut.LICENSE`](vendor/earcut.LICENSE)
+- [Clipper](http://www.angusj.com) 6.4.2（clipper-lib），Boost，[`vendor/clipper.LICENSE`](vendor/clipper.LICENSE)
+- 測試用的軸腳座標取自 [kiswitch](https://github.com/kiswitch/kiswitch) 的 Choc V2 焊盤檔

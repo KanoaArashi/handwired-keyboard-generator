@@ -1,0 +1,11 @@
+{
+  "name": "handwired-keyboard-generator",
+  "version": "20.0.0",
+  "private": true,
+  "description": "手工飛線鍵盤產生器：排列、定位板、走線、QMK 與 Vial 韌體",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/check.mjs"
+  },
+  "engines": { "node": ">=18" }
+}
