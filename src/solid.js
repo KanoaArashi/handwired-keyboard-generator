@@ -176,7 +176,7 @@ function postsOf(m, thru, notch, cradle) {
   const c = m.mcu, W = m.W, H = m.H, out = thru.filter(h => h.screw).map(h => ({ x: h.x, y: h.y, r: 2.4, hole: h })), bolts = [...out];
   const wires = q => [...q.nets.map(n => ({ p: n.pts, e: q.d / 2 + GAP })), ...q.diodes.map(d => ({ p: d.pts, e: 1 + GAP }))], flip = ({ p, e }) => ({ p: p.map(q => [W - q[0], q[1]]), e }); // 兩半鏡射時，另一半的線也要避開，柱子才會跟著對稱
   const right = m.mate && m.mate.right !== undefined ? !!m.right : !!m.mir, lines = [...wires(m), ...(m.mate ? wires(m.mate).map(flip) : [])].flatMap(({ p, e }) => p.slice(1).map((q, i) => ({ a: p[i], b: q, e, x0: Math.min(p[i][0], q[0]) - e, x1: Math.max(p[i][0], q[0]) + e, y0: Math.min(p[i][1], q[1]) - e, y1: Math.max(p[i][1], q[1]) + e })));
-  const cross = (a, b, e = 0) => a.x < b.x + b.w + e && b.x < a.x + a.w + e && a.y < b.y + b.h + e && b.y < a.y + a.h + e, boxes = [{ x: c.x - 1, y: c.y - 1, w: c.w + 2, h: c.h + 2 }, ...m.encs.map(pocketOf)]; if (cradle) boxes.push(cradle, ...(m.mate && m.mate.cradle ? [{ ...m.mate.cradle, x: W - m.mate.cradle.x - m.mate.cradle.w }] : [])); if (notch) boxes.push(swapR(notch.side, { x: notch.x0 - 1.5, y: notch.up ? 0 : notch.y - 1.5, w: notch.x1 - notch.x0 + 3, h: 1.5 + (notch.up ? notch.y : (sideways(notch.side) ? W : H) - notch.y) }));
+  const cross = (a, b, e = 0) => a.x < b.x + b.w + e && b.x < a.x + a.w + e && a.y < b.y + b.h + e && b.y < a.y + a.h + e, boxes = [{ x: c.x - 1, y: c.y - 1, w: c.w + 2, h: c.h + 2 }, ...m.encs.map(pocketOf)]; if (m.cas && m.cas.link) boxes.push(linkBox(m.cas)); if (cradle) boxes.push(cradle, ...(m.mate && m.mate.cradle ? [{ ...m.mate.cradle, x: W - m.mate.cradle.x - m.mate.cradle.w }] : [])); if (notch) boxes.push(swapR(notch.side, { x: notch.x0 - 1.5, y: notch.up ? 0 : notch.y - 1.5, w: notch.x1 - notch.x0 + 3, h: 1.5 + (notch.up ? notch.y : (sideways(notch.side) ? W : H) - notch.y) }));
   const rim = m.form ? offset([m.form.ring], -0.45)[0] : null, free = r => {
     if (boxes.some(b => cross(r, b, 0.5)) || bolts.some(b => cross(r, { x: b.x - b.r, y: b.y - b.r, w: 2 * b.r, h: 2 * b.r }, 1.5))) return false; const k = r.ring || rectRing(r.x, r.y, r.w, r.h); if (rim && !r.ring && !k.every(q => inRing(q, rim))) return false;
     return !lines.some(l => l.x0 < r.x + r.w && l.x1 > r.x && l.y0 < r.y + r.h && l.y1 > r.y && (inRing(l.a, k) || k.some((q, i) => segHit(l.a, l.b, q, k[(i + 1) % k.length]) || ptSeg(q, l.a, l.b) < l.e || Math.min(ptSeg(l.a, q, k[(i + 1) % k.length]), ptSeg(l.b, q, k[(i + 1) % k.length])) < l.e)));
@@ -260,12 +260,13 @@ function stl(tri, name) {
 // 板子放不放得進列印平台（可以斜放），四周留 2 mm
 const fitsBed = (w, h, bed) => { for (let a = 0; a <= 90; a++) { const t = a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); if (w * c + h * s <= bed - 4 && w * s + h * c <= bed - 4) return a || 0.1; } return 0; };
 // 一次給齊：每塊定位板、公差試片、列印說明
-function printPack(ms, hw, dw = 0.7) {
+function printPack(ms, hw, dw = 0.7, deg = 0) {
   const out = {}, two = ms.length > 1;
   ms.forEach((m, i) => { const n = '定位板' + (two ? ['-左半', '-右半'][i] : ''); out[n + '.stl'] = stl(platePrism(plateShape(m, hw, undefined, dw)), two ? ['left', 'right'][i] : 'plate'); });
+  const kase = !!ms[0].cas; if (kase) ms.forEach((m, i) => { out['底殼' + (two ? ['-左半', '-右半'][i] : '') + '.stl'] = stl(casePrint(m, kaseOf(m)), two ? ['case left', 'case right'][i] : 'case'); });
   const held = ms.some(m => plateShape(m, hw, undefined, dw).cradle);
   out['公差試片.stl'] = stl(platePrism(couponShape()), 'fit test'); if (held) out['二極體試片.stl'] = stl(platePrism(clipShape()), 'diode clip test');
-  out['列印說明.txt'] = `\ufeff先印「公差試片」${held ? '和「二極體試片」' : ''}，再印定位板。
+  out['列印說明.txt'] = `\ufeff先印「公差試片」${held ? '和「二極體試片」' : ''}，再印定位板${kase ? '，最後印底殼' : ''}。
 
 1. 試片
    五格軸孔由小到大：${TRY.map((w, i) => `${i + 1} 個圓點 = ${w.toFixed(1)} mm`).join('、')}。卡扣結構和定位板完全一樣。
@@ -302,14 +303,15 @@ ${held ? `   二極體夾座：正面窗口寬 ${2 * DI.slot} mm，邊緣外斜 
    焊點和接腳在背面的凹槽裡，正面有 ${LIP} mm 厚的板子蓋住，從正面摸不到。背面的齒比玻璃高，板子平放時不會壓到玻璃。
 ` : ''}   ${ms[0].form ? '外框、螺絲孔、支撐柱' : '支撐柱'}都跟著目前的走線排。排列、走線、鏤空風格改過，要重新存檔再印，外殼也要跟著改。
 
-4. 外殼
+${kase ? caseNotes(ms, deg) : `4. 外殼
    底部做成平的，用 M2 螺絲從螺絲柱鎖上去，讓所有支撐柱都貼到底。兩根柱子之間的空隙可以讓線材穿出去。
    還沒做外殼時，放在平的桌面上打字，不要拿在手上用力壓。
-
+`}
 5. 強度依據
    結構計算條件：單顆鍵受力 30 N（約 3 公斤）、材料彈性模數 1.9 GPa、實心。
-   支撐柱貼著平面時：以 7 種內建範例、多種擺法計算，受力的鍵下沉不到 0.2 mm。
-   只鎖螺絲、底下懸空時：會彎 2 到 6 mm，應力 12 到 23 MPa（PLA 常見抗拉強度約 50 MPa）。所以底下一定要有平面。
+${kase ? `   裝上底殼、只靠四支腳撐著：以比較薄的 Type-C 版計算，分離 42 鍵下沉約 0.7 mm，最大的分離 60% 約 3 mm，應力 15 MPa 以內（PLA 常見抗拉強度約 50 MPa）。平常打字的力約是這裡的十分之一。
+` : ''}   支撐柱貼著平面時：以 7 種內建範例、多種擺法計算，受力的鍵下沉不到 0.2 mm。
+   只鎖螺絲、底下懸空時：會彎 2 到 6 mm，應力 12 到 23 MPa。所以底下一定要有底殼或平面。
    這是計算結果，沒有實際列印測試。自訂配列沒有逐一計算。
 `;
   return out;

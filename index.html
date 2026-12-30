@@ -25,7 +25,7 @@ label{display:grid;gap:2px;font-size:14px;color:var(--mut)}
 label input{width:96px}label input[type=range]{width:150px;padding:0;accent-color:var(--row)}
 #stage{width:100%;display:block;touch-action:none;max-height:66vh;border:1px solid var(--line);border-radius:6px}
 #stage text{font-family:inherit;user-select:none;pointer-events:none}
-#bankbar,#ekey{display:contents}.end{display:flex;flex-wrap:wrap;gap:10px;margin-inline-start:auto}.key{cursor:grab}#stage.free{overflow:visible;position:relative;z-index:5}#symn{margin:0 0 10px;font-weight:700}#mxw{margin:0 0 10px;font-weight:700;color:var(--bad)}
+#bankbar,#ekey,#casebar{display:contents}.end{display:flex;flex-wrap:wrap;gap:10px;margin-inline-start:auto}.key{cursor:grab}#stage.free{overflow:visible;position:relative;z-index:5}#symn{margin:0 0 10px;font-weight:700}#mxw{margin:0 0 10px;font-weight:700;color:var(--bad)}
 #c3{display:block;width:100%;height:min(66vh,760px,78vw);border-radius:6px;touch-action:none;cursor:grab;background:#dedbd7}#c3:active{cursor:grabbing}#v3 button{padding:6px 14px}#bare[aria-pressed=true]{background:var(--band);border-color:var(--band);color:#fff;font-weight:700}
 .one #stage{max-height:46vh;position:sticky;top:0;z-index:2;background:var(--bg)}
 .seg{display:flex;flex-wrap:wrap;gap:6px}#ops button,#pal .seg button{padding:6px 12px}#cats,#caps,#noneb{margin-top:10px}
@@ -59,7 +59,8 @@ code{font-size:14px;background:var(--plate);padding:2px 5px;border-radius:4px;ov
 <label id="hl" data-p="23">哪一半<select id="cur"><option value="0">左半</option><option value="1">右半</option></select></label>
 <label data-m="print">軸孔寬<select id="hw"></select></label>
 <label data-p="24">鏤空風格<select id="holes"><option value="grid">規則</option><option value="bone">仿生</option></select></label>
-<div class="seg" id="v3" data-p="4" role="group" aria-label="看哪一面"><button data-v="tilt">斜看</button><button data-v="front">正面</button><button data-v="back">背面</button></div>
+<div class="seg" id="v3" data-p="4" role="group" aria-label="看哪一面"><button data-v="tilt">斜看</button><button data-v="front">正面</button><button data-v="back">背面</button><button data-v="low">側面</button></div>
+<label data-p="4" id="show3l">顯示<select id="show3"><option value="all">整把</option><option value="nocase">拿掉底殼</option><option value="case">只看底殼</option></select></label>
 <button id="bare" data-p="4" aria-pressed="false">拿掉鍵帽</button>
 <label data-p="4">鍵帽顏色<select id="capc"><option value="black">黑</option><option value="white">白</option><option value="grey">灰</option><option value="cream">米</option><option value="navy">深藍</option></select></label><label data-p="4">定位板顏色<select id="platec"><option value="black">黑</option><option value="white">白</option><option value="grey">灰</option></select></label>
 <button id="v3i" data-p="4">放大</button><button id="v3o" data-p="4">縮小</button>
@@ -69,7 +70,7 @@ code{font-size:14px;background:var(--plate);padding:2px 5px;border-radius:4px;ov
 <button id="s3" class="pri" data-p="3">存走線圖</button><button id="s6" class="pri" data-p="3">存韌體資料包</button><button id="s7" class="pri" data-p="4">存成圖片</button></span>
 </div>
 <div id="desk"><svg id="stage" role="img" aria-label="鍵盤圖面"></svg><canvas id="c3" role="img" aria-label="鍵盤 3D 預覽" hidden></canvas>
-<div id="st"><div id="msg" role="status"></div><div class="seg" id="ops" data-p="123" role="group" aria-label="設定"><button data-o="mcu">主控</button><button data-o="bank">二極體</button><button data-o="wire" data-p="3">走線</button><button data-o="more">其他設定</button></div></div><p id="symn" role="status"></p>
+<div id="st"><div id="msg" role="status"></div><div class="seg" id="ops" role="group" aria-label="設定"><button data-o="mcu" data-p="123">主控</button><button data-o="bank" data-p="123">二極體</button><button data-o="wire" data-p="3">走線</button><button data-o="case" data-p="24">底殼</button><button data-o="more" data-p="123">其他設定</button></div></div><p id="symn" role="status"></p>
 <div class="bar box" data-q="mcu"><b class="ttl" id="mcut"></b>
 <label id="boardl">主控板<select id="board"><option value="pico">Raspberry Pi Pico（RP2040，26 支腳）</option></select></label><label>位置<select id="side"><option value="top"></option><option value="bottom"></option><option value="right"></option><option value="left"></option></select></label>
 <label>對齊<select id="mal"><option value="">自由位置</option><option value="0">預設</option><option value="t"></option><option value="c"></option><option value="b"></option></select></label><label><span id="mgxl"></span><input id="mgx" inputmode="decimal"></label><label><span id="mgyl"></span><input id="mgy" inputmode="decimal"></label>
@@ -81,6 +82,9 @@ code{font-size:14px;background:var(--plate);padding:2px 5px;border-radius:4px;ov
 <label class="w1">這條線的圓角<select id="wr"><option value="0">折角</option><option value="2">2 mm</option><option value="5">5 mm</option><option value="10">10 mm</option><option value="20">20 mm</option></select></label><button id="wdel" class="w1">刪除轉折點</button><button id="wauto" class="w1">這條線恢復自動</button><button id="wall">全部恢復自動</button>
 <button id="zi">放大</button><button id="zo">縮小</button><button id="zf">看全圖</button>
 <p class="hint">點一條線就能改。拖圓點移動轉折，拖菱形移動整段，在線上再點一下多一個轉折。紅圈代表太近或交叉，移開才能匯出。</p></div>
+<div class="bar box" data-q="case"><b class="ttl">底殼</b>
+<label>底殼<select id="bcase"><option value="1">一起產生</option><option value="0">不要</option></select></label><span id="casebar"><label class="cs2">左右互連接口<select id="lnk"><option value="gx">三孔航插 GX12</option><option value="usbc">Type-C 轉接板</option></select></label><label class="cs2">接口位置<select id="lnkat"><option value="back">後側</option><option value="inner">內側（拇指側）</option></select></label><label class="cs2">拇指側墊高<select id="tilt"><option value="0">平放</option><option value="4">4°</option><option value="6">6°</option><option value="8">8°</option><option value="10">10°</option><option value="12">12°</option><option value="15">15°</option></select></label><label class="csc">轉接板寬（mm）<input id="cbw" inputmode="decimal"></label><label class="csc">轉接板長（mm）<input id="cbl" inputmode="decimal"></label></span>
+<p class="hint" id="caset"></p></div>
 <div class="bar box" data-q="more">
 <label data-p="1">形式<select id="split"><option value="0">一體式</option><option value="1">分離式（左右兩半）</option></select></label><label data-p="1">挪動單位<select id="snap"><option value="0.25">0.25u（4.7625 mm）</option><option value="0.1">0.1u（1.905 mm）</option></select></label><label data-p="1">新鍵寬度<select id="nw"></select></label><label data-p="1">定位板外框<select id="plate"><option value="1">顯示</option><option value="0">隱藏</option></select></label>
 <label data-p="2">定位板做法<select id="make"><option value="print">3D 列印</option><option value="laser">雷射切割</option></select></label><label data-p="2">外框<select id="form"><option value="fit">貼著零件走</option><option value="rect">長方形</option></select></label><label data-m="print">列印平台<select id="bed"><option value="180">180 × 180 mm</option><option value="220">220 × 220 mm</option><option value="256">256 × 256 mm</option><option value="300">300 × 300 mm</option><option value="350">350 × 350 mm</option></select></label><label data-m="laser">雷切補償（每邊 mm）<input id="kerf" inputmode="decimal" value="0"></label><button id="s2" data-m="laser">存定位板 SVG（1:1）</button>
@@ -98,7 +102,7 @@ code{font-size:14px;background:var(--plate);padding:2px 5px;border-radius:4px;ov
 <div id="help">
 <details data-p="1"><summary>操作說明</summary><ul><li>拖曳按鍵，或選取後用方向鍵移動。Delete 刪除。</li><li>點一顆鍵，再點下面的鍵位，會自動跳到下一顆。旋鈕的左轉、右轉、按下各自設定。</li><li>鍵不夠用就放到第 1 到 3 層。第 0 層要有一顆「層1」才切得過去。淡色字代表沿用第 0 層。</li><li>鍵位右上角的小數字，是它已經放在第幾層。</li><li>主控和二極體排直接拖曳，可以拖到按鍵的上、下、左、右。靠近對齊位置會出現對齊線。點一下可以填數字、轉方向，或按「自動找最短」。</li><li>分離式的顏色代表哪一半，拖到另一塊板就換半。兩塊板的間隔不影響尺寸。</li><li>「左右對稱」選「板子和鍵位都對稱」後，改一半，另一半跟著動。鍵的功能仍然各自設定。</li><li>實體試排量到的位置：點那顆鍵，填 X、Y。原點是最左上角，1u = 19.05 mm。</li><li id="snapnote"></li></ul></details>
 <details data-p="2"><summary>尺寸</summary><table id="dim"></table></details>
-<details data-m="print"><summary>列印順序</summary><ol><li>存檔，先印「公差試片」。首層 0.2 mm、層高 0.2 mm、外牆 4 圈、填充 100%。正面朝下，不用支撐，不要翻面。</li><li>從試片第 3 格開始壓軸體。背面看得到兩側各一個卡筍彈出孔邊，而且拔鍵帽時軸體不動，就是過關。會動，換小一格。壓不進去，換大一格。</li><li>在上面「軸孔寬」選過關的那一格，重新存檔，用同樣的列印設定印定位板。</li><li>二極體用 1N4148（DO-35 玻璃封裝）。先印「二極體試片」，從第 3 格開始，把接腳壓進夾槽。倒過來輕甩不會掉，就是過關。會掉，換窄一格。壓不到底，換寬一格。再點「二極體」，在「夾槽寬」選過關的那一格。</li><li>支撐柱和螺絲柱一樣高。外殼底部做成平的，鎖上後柱子要貼到底，打字的力才傳得下去。</li><li>排列、走線、鏤空風格改過，外框、螺絲孔、支撐柱的位置會跟著變。定位板、走線、韌體要一起重新存檔。</li></ol></details>
+<details data-m="print"><summary>列印順序</summary><ol><li>存檔，先印「公差試片」。首層 0.2 mm、層高 0.2 mm、外牆 4 圈、填充 100%。正面朝下，不用支撐，不要翻面。</li><li>從試片第 3 格開始壓軸體。背面看得到兩側各一個卡筍彈出孔邊，而且拔鍵帽時軸體不動，就是過關。會動，換小一格。壓不進去，換大一格。</li><li>在上面「軸孔寬」選過關的那一格，重新存檔，用同樣的列印設定印定位板。</li><li>二極體用 1N4148（DO-35 玻璃封裝）。先印「二極體試片」，從第 3 格開始，把接腳壓進夾槽。倒過來輕甩不會掉，就是過關。會掉，換窄一格。壓不到底，換寬一格。再點「二極體」，在「夾槽寬」選過關的那一格。</li><li>支撐柱和螺絲柱一樣高。底殼裡面有對應的柱座，用 M2 螺絲從正面鎖緊，柱子要貼到底，打字的力才傳得下去。</li><li>底殼和定位板一起存檔。殼底貼平台，不用支撐。接口、墊高角度和零件，在「底殼」按鈕裡。</li><li>排列、走線、鏤空風格改過，外框、螺絲孔、支撐柱的位置會跟著變。定位板、走線、韌體要一起重新存檔。</li></ol></details>
 <details data-m="laser"><summary>下單前</summary><ul><li>板厚 1.2 到 1.5 mm。更厚，軸體卡榫扣不住。</li><li>材質用 FR4 或其他絕緣板。金屬板會讓破皮的漆包線短路。</li><li>先切一塊含 1 個軸孔的試片，試裝後才切整片。</li><li>雷射切割的板子沒有支撐柱，底下要自己墊高至少 10 mm。</li><li>雷射切割的板子沒有二極體夾座和窗口。把 1:1 走線圖貼在平板上當治具，擺好二極體再焊。</li></ul></details>
 <details data-p="3"><summary>線表</summary><p id="chk"></p><p><span id="kinds"></span></p><div class="scroll"><table id="nets"></table></div></details>
 <details data-p="3"><summary>焊接順序</summary><ol><li>漆包線要買「直焊型」聚氨酯漆（規格寫 polyurethane、UEW 或 IEC 60317-20）。聚醯亞胺等耐熱漆不能直焊。</li><li>軸體用凱華 Choc V2（十字軸心）。從正面看，<span id="sdirh"></span>兩支靠在一起的銅腳朝<b id="sdir"></b>，外殼的 kailh 字樣朝<b id="slogo"></b>。</li><li>三腳軸的第三支腳（對角單獨那支）沒有接點，焊線只用另外兩支。軸裝進定位板後，把第三支腳剪到和軸體底部齊平，線才過得去。圖上打紅叉的就是它。</li><li>按線表裁線並拉直。焊點位置先離開軸體，用 390 °C 以上的烙鐵鍍錫，直到漆皮退掉，再碰軸腳。退漆會冒煙，全程開抽風。</li></ol><ol id="sbank" start="5"><li>先裝二極體：接腳拉直，剪成總長 12 mm，玻璃在正中間。從板子背面壓進夾槽，壓接腳，不要壓玻璃。色帶全部朝外，也就是遠離按鍵的那一側。裝完翻到正面，每顆玻璃都要在窗口中間。</li><li>用<span class="chain"></span>把色帶端串起來，線壓在接腳上面焊。焊點要留在凹槽裡。</li><li>焊單鍵線（下層）。每條只能接一顆鍵、一顆二極體，不可合併。從最靠近二極體的鍵焊起。</li></ol><ol id="skey" start="5"><li>每顆軸焊一顆 1N4148。無色帶端接靠近板上緣的軸腳，色帶端朝下。</li><li>焊列線（下層），接二極體色帶端。</li></ol><ol id="slast" start="7"><li>最後焊<span class="cross"></span>（上層）。交叉處靠漆皮絕緣，不可加熱。</li><li id="senc">旋鈕用 EC11（帶按壓、M7 螺牙軸套）。先剪掉本體兩側的固定片，軸套穿過板子的 7.2 mm 孔，三支腳那側朝板子上緣，墊片與螺帽鎖緊後再焊。三支腳的中間腳是接地，接地線再往下接到按壓開關的一支腳。旋鈕的接腳比銅線遠離板子約 4 mm，把線尾往後彎到接腳旁再焊。旋鈕不需要二極體。轉動方向相反時，對調 A 相與 B 相兩條線。</li><li>每焊完一條，用電表量：線的末端到每個焊點要導通，到其他線不可導通。</li><li>主控不穿孔：Pico 板邊的焊盤和線頭各自先上錫，再把線貼在焊盤上加熱。相鄰焊盤中心只隔 2.54 mm，焊完逐一量測有沒有短路。</li></ol></details>
@@ -895,20 +899,25 @@ function pack(ms, name, opt) {
   return { [d + 'keyboard.json']: fw['keyboard.json'], [d + 'config.h']: fw['config.h'], [d + 'keymaps/default/keymap.json']: fw['keymap.json'], [d + 'keymaps/vial/keymap.json']: JSON.stringify(km, null, 2) + '\n', [d + 'keymaps/vial/vial.json']: v + '\n', [d + 'keymaps/vial/rules.mk']: 'VIA_ENABLE = yes\nVIAL_ENABLE = yes\n',
     [d + 'keymaps/vial/config.h']: `#pragma once\n\n#define VIAL_KEYBOARD_UID { ${id} }\n#define VIAL_UNLOCK_COMBO_ROWS { ${two.map(k => k[0]).join(', ')} }\n#define VIAL_UNLOCK_COMBO_COLS { ${two.map(k => k[1]).join(', ')} }\n` };
 }
-// 不壓縮的 ZIP（檔名用 UTF-8）
-function zip(files, when = new Date()) {
+// ZIP（檔名用 UTF-8）。small：先壓縮好的內容，沒有就原樣放進去
+function zip(files, when = new Date(), small = {}) {
   const te = new TextEncoder(), out = [], cd = []; let off = 0;
   const T = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; }), crc = b => { let c = ~0; for (const x of b) c = T[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
   const rec = (n, f) => { const b = new Uint8Array(n), v = new DataView(b.buffer); f((o, x) => v.setUint16(o, x, true), (o, x) => v.setUint32(o, x, true)); return b; };
   const tm = when.getHours() << 11 | when.getMinutes() << 5 | when.getSeconds() >> 1, dt = (when.getFullYear() - 1980) << 9 | (when.getMonth() + 1) << 5 | when.getDate();
   for (const [p, t] of Object.entries(files)) {
-    const nm = te.encode(p), b = t instanceof Uint8Array ? t : te.encode(t), c = crc(b), at = off;
-    const h = rec(30, (s, l) => { l(0, 0x04034b50); s(4, 20); s(6, 0x800); s(10, tm); s(12, dt); l(14, c); l(18, b.length); l(22, b.length); s(26, nm.length); });
-    cd.push(rec(46, (s, l) => { l(0, 0x02014b50); s(4, 20); s(6, 20); s(8, 0x800); s(12, tm); s(14, dt); l(16, c); l(20, b.length); l(24, b.length); s(28, nm.length); l(42, at); }), nm);
-    out.push(h, nm, b); off += 30 + nm.length + b.length;
+    const nm = te.encode(p), b = t instanceof Uint8Array ? t : te.encode(t), c = crc(b), z = small[p], d = z || b, m = z ? 8 : 0, at = off;
+    const h = rec(30, (s, l) => { l(0, 0x04034b50); s(4, 20); s(6, 0x800); s(8, m); s(10, tm); s(12, dt); l(14, c); l(18, d.length); l(22, b.length); s(26, nm.length); });
+    cd.push(rec(46, (s, l) => { l(0, 0x02014b50); s(4, 20); s(6, 20); s(8, 0x800); s(10, m); s(12, tm); s(14, dt); l(16, c); l(20, d.length); l(24, b.length); s(28, nm.length); l(42, at); }), nm);
+    out.push(h, nm, d); off += 30 + nm.length + d.length;
   }
   const n = cd.length / 2, len = cd.reduce((a, b) => a + b.length, 0), all = [...out, ...cd, rec(22, (s, l) => { l(0, 0x06054b50); s(8, n); s(10, n); l(12, len); l(16, off); })], r = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
   let i = 0; for (const b of all) { r.set(b, i); i += b.length; } return r;
+}
+// 立體檔很大，瀏覽器會壓縮就先壓縮
+async function zipSmall(files) {
+  const small = {}; if (typeof CompressionStream === 'function') try { for (const [p, t] of Object.entries(files)) if (t instanceof Uint8Array) small[p] = new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); } catch (e) { return zip(files); }
+  return zip(files, new Date(), small);
 }
 const csvq = v => { v = String(v); if (/^[=+\-@]/.test(v) && !/^-?\d/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 function csv(m) {
@@ -1212,7 +1221,7 @@ function postsOf(m, thru, notch, cradle) {
   const c = m.mcu, W = m.W, H = m.H, out = thru.filter(h => h.screw).map(h => ({ x: h.x, y: h.y, r: 2.4, hole: h })), bolts = [...out];
   const wires = q => [...q.nets.map(n => ({ p: n.pts, e: q.d / 2 + GAP })), ...q.diodes.map(d => ({ p: d.pts, e: 1 + GAP }))], flip = ({ p, e }) => ({ p: p.map(q => [W - q[0], q[1]]), e }); // 兩半鏡射時，另一半的線也要避開，柱子才會跟著對稱
   const right = m.mate && m.mate.right !== undefined ? !!m.right : !!m.mir, lines = [...wires(m), ...(m.mate ? wires(m.mate).map(flip) : [])].flatMap(({ p, e }) => p.slice(1).map((q, i) => ({ a: p[i], b: q, e, x0: Math.min(p[i][0], q[0]) - e, x1: Math.max(p[i][0], q[0]) + e, y0: Math.min(p[i][1], q[1]) - e, y1: Math.max(p[i][1], q[1]) + e })));
-  const cross = (a, b, e = 0) => a.x < b.x + b.w + e && b.x < a.x + a.w + e && a.y < b.y + b.h + e && b.y < a.y + a.h + e, boxes = [{ x: c.x - 1, y: c.y - 1, w: c.w + 2, h: c.h + 2 }, ...m.encs.map(pocketOf)]; if (cradle) boxes.push(cradle, ...(m.mate && m.mate.cradle ? [{ ...m.mate.cradle, x: W - m.mate.cradle.x - m.mate.cradle.w }] : [])); if (notch) boxes.push(swapR(notch.side, { x: notch.x0 - 1.5, y: notch.up ? 0 : notch.y - 1.5, w: notch.x1 - notch.x0 + 3, h: 1.5 + (notch.up ? notch.y : (sideways(notch.side) ? W : H) - notch.y) }));
+  const cross = (a, b, e = 0) => a.x < b.x + b.w + e && b.x < a.x + a.w + e && a.y < b.y + b.h + e && b.y < a.y + a.h + e, boxes = [{ x: c.x - 1, y: c.y - 1, w: c.w + 2, h: c.h + 2 }, ...m.encs.map(pocketOf)]; if (m.cas && m.cas.link) boxes.push(linkBox(m.cas)); if (cradle) boxes.push(cradle, ...(m.mate && m.mate.cradle ? [{ ...m.mate.cradle, x: W - m.mate.cradle.x - m.mate.cradle.w }] : [])); if (notch) boxes.push(swapR(notch.side, { x: notch.x0 - 1.5, y: notch.up ? 0 : notch.y - 1.5, w: notch.x1 - notch.x0 + 3, h: 1.5 + (notch.up ? notch.y : (sideways(notch.side) ? W : H) - notch.y) }));
   const rim = m.form ? offset([m.form.ring], -0.45)[0] : null, free = r => {
     if (boxes.some(b => cross(r, b, 0.5)) || bolts.some(b => cross(r, { x: b.x - b.r, y: b.y - b.r, w: 2 * b.r, h: 2 * b.r }, 1.5))) return false; const k = r.ring || rectRing(r.x, r.y, r.w, r.h); if (rim && !r.ring && !k.every(q => inRing(q, rim))) return false;
     return !lines.some(l => l.x0 < r.x + r.w && l.x1 > r.x && l.y0 < r.y + r.h && l.y1 > r.y && (inRing(l.a, k) || k.some((q, i) => segHit(l.a, l.b, q, k[(i + 1) % k.length]) || ptSeg(q, l.a, l.b) < l.e || Math.min(ptSeg(l.a, q, k[(i + 1) % k.length]), ptSeg(l.b, q, k[(i + 1) % k.length])) < l.e)));
@@ -1296,12 +1305,13 @@ function stl(tri, name) {
 // 板子放不放得進列印平台（可以斜放），四周留 2 mm
 const fitsBed = (w, h, bed) => { for (let a = 0; a <= 90; a++) { const t = a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); if (w * c + h * s <= bed - 4 && w * s + h * c <= bed - 4) return a || 0.1; } return 0; };
 // 一次給齊：每塊定位板、公差試片、列印說明
-function printPack(ms, hw, dw = 0.7) {
+function printPack(ms, hw, dw = 0.7, deg = 0) {
   const out = {}, two = ms.length > 1;
   ms.forEach((m, i) => { const n = '定位板' + (two ? ['-左半', '-右半'][i] : ''); out[n + '.stl'] = stl(platePrism(plateShape(m, hw, undefined, dw)), two ? ['left', 'right'][i] : 'plate'); });
+  const kase = !!ms[0].cas; if (kase) ms.forEach((m, i) => { out['底殼' + (two ? ['-左半', '-右半'][i] : '') + '.stl'] = stl(casePrint(m, kaseOf(m)), two ? ['case left', 'case right'][i] : 'case'); });
   const held = ms.some(m => plateShape(m, hw, undefined, dw).cradle);
   out['公差試片.stl'] = stl(platePrism(couponShape()), 'fit test'); if (held) out['二極體試片.stl'] = stl(platePrism(clipShape()), 'diode clip test');
-  out['列印說明.txt'] = `\ufeff先印「公差試片」${held ? '和「二極體試片」' : ''}，再印定位板。
+  out['列印說明.txt'] = `\ufeff先印「公差試片」${held ? '和「二極體試片」' : ''}，再印定位板${kase ? '，最後印底殼' : ''}。
 
 1. 試片
    五格軸孔由小到大：${TRY.map((w, i) => `${i + 1} 個圓點 = ${w.toFixed(1)} mm`).join('、')}。卡扣結構和定位板完全一樣。
@@ -1338,14 +1348,15 @@ ${held ? `   二極體夾座：正面窗口寬 ${2 * DI.slot} mm，邊緣外斜 
    焊點和接腳在背面的凹槽裡，正面有 ${LIP} mm 厚的板子蓋住，從正面摸不到。背面的齒比玻璃高，板子平放時不會壓到玻璃。
 ` : ''}   ${ms[0].form ? '外框、螺絲孔、支撐柱' : '支撐柱'}都跟著目前的走線排。排列、走線、鏤空風格改過，要重新存檔再印，外殼也要跟著改。
 
-4. 外殼
+${kase ? caseNotes(ms, deg) : `4. 外殼
    底部做成平的，用 M2 螺絲從螺絲柱鎖上去，讓所有支撐柱都貼到底。兩根柱子之間的空隙可以讓線材穿出去。
    還沒做外殼時，放在平的桌面上打字，不要拿在手上用力壓。
-
+`}
 5. 強度依據
    結構計算條件：單顆鍵受力 30 N（約 3 公斤）、材料彈性模數 1.9 GPa、實心。
-   支撐柱貼著平面時：以 7 種內建範例、多種擺法計算，受力的鍵下沉不到 0.2 mm。
-   只鎖螺絲、底下懸空時：會彎 2 到 6 mm，應力 12 到 23 MPa（PLA 常見抗拉強度約 50 MPa）。所以底下一定要有平面。
+${kase ? `   裝上底殼、只靠四支腳撐著：以比較薄的 Type-C 版計算，分離 42 鍵下沉約 0.7 mm，最大的分離 60% 約 3 mm，應力 15 MPa 以內（PLA 常見抗拉強度約 50 MPa）。平常打字的力約是這裡的十分之一。
+` : ''}   支撐柱貼著平面時：以 7 種內建範例、多種擺法計算，受力的鍵下沉不到 0.2 mm。
+   只鎖螺絲、底下懸空時：會彎 2 到 6 mm，應力 12 到 23 MPa。所以底下一定要有底殼或平面。
    這是計算結果，沒有實際列印測試。自訂配列沒有逐一計算。
 `;
   return out;
@@ -1464,6 +1475,224 @@ function fitForm(ms, look) {
   const k = look.bio ? { close: 18, round: 8.5, flow: 8 } : { close: 12, round: 6, flow: 5 }, two = ms.length > 1 && mirrored(ms[0], ms[1], false), put = (m, ring, sc, rim, flip) => { m.form = { ring, rim, flip }; m.cut = m.cut.filter(c => !c.screw).map((c, i) => i ? c : { t: 'poly', ring, x: 0, y: 0, w: m.W, h: m.H, r: 0 }).concat(sc.map(([x, y]) => ({ t: 'circle', x, y, r: 1.1, screw: true }))); };
   const go = (g, fl) => { const m = g[0], C = look.fit ? g.flatMap((q, i) => contentOf(q, fl[i])) : [[0, 0, m.W, m.H]], ring = outlineOf(C, m.W, m.H, k), u = usbRoom({ ...m, form: { ring }, cut: m.cut.filter(c => !c.screw) }, m.mcu.usb), nt = u && u.cut ? rr(swapR(u.side, { x: u.x0 - 4, y: u.up ? -9 : u.y - 4, w: u.x1 - u.x0 + 8, h: u.up ? u.y + 13 : 999 })) : null; return [ring, screwsOf(ring, g, fl, m.W, m.H, nt), rimOf(ring, m.W)]; };
   if (two) { const [r, s, a] = go(ms, [false, true]), W = ms[0].W; put(ms[0], r, s, a, false); put(ms[1], flipX([r], W)[0], s.map(([x, y]) => [r3(W - x), y]), a.map(([x, y, dx, dy, l]) => [W - x, y, -dx, dy, l]), true); } else for (const m of ms) put(m, ...go([m], [false]), false);
+}
+// ---- 底殼 ----
+// 定位板坐進底殼，四周留 gap。座標和定位板相同：z = 0 是定位板正面，往下為正；D 是殼底。左右兩半都在左半的方向計算（內側 = 右邊），右半最後再翻過去
+// 高度由最高的零件決定。GX12 航插：螺帽對邊 15、對角 17，面板孔 12.2，面板最厚 4.4 mm。Type-C 轉接板：板厚 1.6、母座高 3.2，插頭外殼最大 12.35 × 6.5 mm
+const CS = { gap: 0.3, wall: 3, floor: 3, top: 3.4, strut: 4, pad: 3, padR: 5.2, padD: 0.8, ear: 12, earR: 8.6, earO: 6.2, nut: 5.6, foot: 10 }, M2L = [12, 14, 16, 20, 25], M6L = [20, 25, 30, 35, 40, 45, 50, 60, 70, 80];
+const LINKS = { gx: { name: '三孔航插 GX12-3' }, usbc: { name: 'Type-C 轉接板' } }, CB = { w: 20.4, l: 14 };
+const up2 = v => Math.ceil(v * 5 - 1e-6) / 5, hexRing = (x, y, af, a0 = 0) => Array.from({ length: 6 }, (_, i) => { const t = a0 + i * Math.PI / 3, r = af / Math.sqrt(3); return [x + r * Math.cos(t), y + r * Math.sin(t)]; });
+// 沿著一圈外框的距離 s：位置、方向、朝外的法線
+function track(R) {
+  const n = R.length, S = [0]; R.forEach((p, i) => { const q = R[(i + 1) % n]; S.push(S[i] + Math.hypot(q[0] - p[0], q[1] - p[1])); }); const L = S[n];
+  const pt = s => { s = ((s % L) + L) % L; let a = 0, b = n - 1; while (a < b) { const c = (a + b + 1) >> 1; if (S[c] <= s) a = c; else b = c - 1; } const p = R[a], q = R[(a + 1) % n], l = S[a + 1] - S[a] || 1, t = (s - S[a]) / l, u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; return { x: p[0] + (q[0] - p[0]) * t, y: p[1] + (q[1] - p[1]) * t, u, n: [u[1], -u[0]] }; };
+  const flat = (s, h) => { const a = pt(s - h), b = pt(s + h), l = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = [(b.x - a.x) / l, (b.y - a.y) / l]; let e = 0; for (let t = -h; t <= h; t += 0.5) { const q = pt(s + t); e = Math.max(e, Math.abs((q.x - a.x) * u[1] - (q.y - a.y) * u[0])); } return { e, u, n: [u[1], -u[0]] }; };
+  // 從 (x, y) 朝 (dx, dy) 射出去，打到外框的位置
+  const hit = (x, y, dx, dy) => { let b = null; R.forEach((p, i) => { const q = R[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], k = dx * ey - dy * ex; if (Math.abs(k) < 1e-9) return; const t = ((p[0] - x) * ey - (p[1] - y) * ex) / k, v = ((p[0] - x) * dy - (p[1] - y) * dx) / k; if (t > 0 && v >= 0 && v < 1 && (!b || t < b.t)) b = { t, s: S[i] + v * (S[i + 1] - S[i]) }; }); return b; };
+  return { R, S, L, pt, flat, hit };
+}
+const wrap = (d, L) => { d = ((d % L) + L) % L; return d > L / 2 ? L - d : d; };
+const outside = (p, h) => { let d = 0, inn = true; for (let i = 0; i < h.length; i++) { const a = h[i], b = h[(i + 1) % h.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; if (((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l < -1e-6) inn = false; } if (inn) return 0; d = 1e9; for (let i = 0; i < h.length; i++) d = Math.min(d, ptSeg(p, h[i], h[(i + 1) % h.length])); return d; };
+// 決定底殼的高度、接口、腳、USB 開口，寫進每一塊板的 m.cas。o：{ on, link, side, bw, bl }
+function planCase(ms, o) {
+  for (const m of ms) delete m.cas; if (!o.on || ms.some(m => m.errors.length)) return; const two = ms.length > 1, pair = two && mirrored(ms[0], ms[1], false);
+  for (const [g, fl] of pair ? [[ms, [false, true]]] : ms.map((m, i) => [[m], [two && i === 1]])) { const c = designCase(g, fl, two, o); g.forEach((m, i) => { m.cas = { ...c, flip: fl[i] }; }); }
+}
+function designCase(g, fl, two, o) {
+  const m = g[0], { W, H } = m, F = (q, r) => fl[g.indexOf(q)] ? { ...r, x: W - r.x - (r.w || 0) } : r, r0 = m.form ? m.form.ring : frameRing(W, H, 3, 0), ring = turn(fl[0] ? flipX([r0], W)[0] : r0), kind = two ? (LINKS[o.link] ? o.link : 'gx') : '', bw = o.bw || CB.w, bl = o.bl || CB.l, notes = [];
+  const wz = THICK + 2 * m.d + 0.4, C = { kind, bw, bl, W, H, ring, notes }; // wz：銅線最低點再留 0.4
+  if (kind === 'gx') { C.zc = up2(wz + 8.6); C.D = up2(C.zc + 9.8); } else if (kind === 'usbc') { C.D = up2(wz + 6.8) + CS.floor; C.zc = C.D - CS.floor - 5.2; } else C.D = 14.4;
+  C.F = C.D - CS.floor; C.bolt = [...M2L].reverse().find(l => l <= C.D - 0.4 + 1e-6); C.zn = C.bolt - 2.2;
+  const O = C.O = tidy(turn(closeP(offset([ring], CS.gap + CS.wall), 5).reduce((a, b) => area2(b) > area2(a) ? b : a))), T = track(O), scr = m.cut.filter(c => c.screw).map(c => F(m, { x: c.x, y: c.y })), E = CS.wall;
+  // 主控的 USB 開口
+  const u = F(m, m.mcu), side = fl[0] ? { left: 'right', right: 'left' }[m.mcu.usb] || m.mcu.usb : m.mcu.usb, dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[side], cx = u.x + u.w / 2, cy = u.y + u.h / 2, bh = Math.max(u.w, u.h) / 2;
+  // 插頭寬 12.5，從主控一路通到外面。牆只要落在這條通道裡就要開口；外框在這裡轉彎時，開口會比較長
+  const inWay = (x, y) => { const a = (x - cx) * dir[0] + (y - cy) * dir[1], b = Math.abs((x - cx) * dir[1] - (y - cy) * dir[0]); return a > bh && a < bh + 40 && b < 6.25; }, hitS = []; for (let s = 0; s < T.L; s += 0.25) { const p = T.pt(s); if ([0, 1.5, 3].some(t => inWay(p.x - p.n[0] * t, p.y - p.n[1] * t))) { const l = hitS[hitS.length - 1]; if (l && s - l[1] < 6) l[1] = s; else hitS.push([s, s]); } }
+  if (hitS.length > 1 && hitS[0][0] < 6 && T.L - hitS[hitS.length - 1][1] < 6) { hitS[0][0] = hitS.pop()[0] - T.L; } const uh = T.hit(cx, cy, ...dir), tip = T.pt(uh.s); C.usb = (hitS.length ? hitS : [[uh.s - 6.25, uh.s + 6.25]]).map(([a, b]) => ({ s: (a + b) / 2, w: (b - a) / 2 + 0.15 })); if (C.usb.some(q => q.w > 12)) notes.push('USB 的出口剛好在外框的轉角，側壁開口會比較長。把主控往旁邊挪，讓 USB 對著直邊比較牢。'); const offUsb = (s, e) => C.usb.every(q => wrap(s - q.s, T.L) > q.w + e);
+  // 接口：外框夠直、裡面沒有螺絲柱、主控、按鍵、旋鈕的地方，離主控的 USB 端最近的一處
+  const ks = g.flatMap(q => [...q.keys, ...q.encs].map(k => F(q, { x: k.X, y: k.Y }))).map(q => [q.x, q.y]), notes0 = notes.length, xIn = Math.max(...O.map(p => p[0])), place = lim => { notes.length = notes0; C.link = null;
+  if (kind) {
+    const hw = kind === 'gx' ? 9.4 : bw / 2 + 4.4, deep = kind === 'gx' ? 18 : bl + 2.6, near = kind === 'gx' ? 4.4 : 8.5, pk = g.flatMap(q => q.keys.map(k => F(q, pocketOf(k)))), en = g.flatMap(q => q.encs.map(k => F(q, pocketOf(k)))), mc = g.map(q => F(q, q.mcu));
+    const find = (want, tol) => { let best = null; for (let s = 0; s < T.L; s += 1) { const p = T.pt(s); if (p.x > lim) continue; const f = T.flat(s, kind === 'gx' ? 9.2 : bw / 2 + 0.5), d = want === 'back' ? -f.n[1] : f.n[0]; if (d < 0.97 || f.e > tol) continue; if (!offUsb(s, kind === 'gx' ? 12.5 : 11)) continue;
+        const loc = (x, y) => [(x - p.x) * f.u[0] + (y - p.y) * f.u[1], -((x - p.x) * f.n[0] + (y - p.y) * f.n[1]) - E], over = (r, h, n0, n1, e) => { const c = rectRing(r.x - e, r.y - e, r.w + 2 * e, r.h + 2 * e).map(q => loc(...q)), a = c.map(q => q[0]), b = c.map(q => q[1]); return Math.max(...a) > -h && Math.min(...a) < h && Math.max(...b) > n0 && Math.min(...b) < n1; };
+        if (scr.some(q => { const [t, n] = loc(q.x, q.y); return Math.abs(t) < hw + 4.3 && n < deep + 4.3; }) || en.some(r => over(r, hw, 0, deep, 0.5)) || pk.some(r => over(r, hw, 0, near, 0)) || mc.some(r => over(r, hw, 0, near, 0.6))) continue;
+        const v = Math.hypot(p.x - tip.x, p.y - tip.y) + (mc.some(r => over(r, hw, near, deep, 0)) ? 25 : 0) + f.e * 20; if (!best || v < best.v) best = { v, s, x: p.x, y: p.y, u: f.u, n: f.n, e: f.e, hw, deep }; } return best; };
+    const a = o.side === 'inner' ? ['inner', 'back'] : ['back', 'inner']; let L = null, at = ''; for (const tol of [0.12, 0.22]) for (const w of a) if (!L && (L = find(w, tol))) at = w; C.link = L; if (L) L.side = at; if (!L) notes.push('這個排列找不到放接口的直邊。'); else if (at !== a[0]) notes.push(a[0] === 'back' ? '後側放不下接口，改放內側。' : '內側放不下接口，改放後側。');
+  }
+  // 腳：外側兩個軟墊；內側兩個耳朵鎖調整腳。位置選到按鍵都落在四個支點之內
+  const xs = O.map(p => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), ys = O.map(p => p[1]), ins = offset([O], -(CS.padR + 3.2), 0.05), Lk = C.link;
+  const okPad = (x, y) => ins.some(r => inRing([x, y], r)) && !scr.some(q => Math.hypot(q.x - x, q.y - y) < CS.padR + 4) && !(Lk && Math.abs((x - Lk.x) * Lk.u[0] + (y - Lk.y) * Lk.u[1]) < Lk.hw + CS.padR + 1 && -((x - Lk.x) * Lk.n[0] + (y - Lk.y) * Lk.n[1]) < Lk.deep + CS.padR + 4);
+  const bad = h => { let a = 0, s = 0; for (const k of ks) { const d = outside(k, h); a = Math.max(a, d); s += d; } return a * 3 + s * 0.2; }, col = x => { const v = []; for (let y = Math.min(...ys); y <= Math.max(...ys); y += 1) if (okPad(x, y)) v.push(y); return v.length ? [v[0], v[v.length - 1]] : null; };
+  const pads = () => { let b = null; for (let i = 0; i < (x1 - x0) * 0.45; i++) { const x = x0 + 8.5 + i, y = col(x); if (!y || y[1] - y[0] < 40) continue; const v = bad(turn(hull([[x, y[0]], [x, y[1]], [x1, Math.max(...ys)], [x1, Math.min(...ys)]]))) + i * 0.15 - (y[1] - y[0]) * 0.1; if (!b || v < b.v) b = { v, p: [[x, y[0]], [x, y[1]]] }; } return b ? b.p : []; };
+  // 平放的軟墊：往各個斜角找最遠的位置，選按鍵都落在範圍內的組合
+  const G4 = []; for (let x = x0; x <= x1; x += 3) for (let y = Math.min(...ys); y <= Math.max(...ys); y += 3) if (okPad(x, y)) G4.push([x, y]);
+  const far = (sx, sy) => [20, 45, 70].map(a => { const cx = sx * Math.cos(a * Math.PI / 180), cy = sy * Math.sin(a * Math.PI / 180); return G4.reduce((p, q) => q[0] * cx + q[1] * cy > p[0] * cx + p[1] * cy + 1e-9 ? q : p); });
+  const corner = fixed => { if (!G4.length) return []; let b = null; const R = [far(1, -1), far(1, 1)], Lf = fixed ? [[fixed[0]], [fixed[1]]] : [far(-1, -1), far(-1, 1)]; for (const p of Lf[0]) for (const q of Lf[1]) for (const u of R[0]) for (const v of R[1]) { const P = [p, q, u, v], h = turn(hull(P)); if (Math.hypot(u[0] - v[0], u[1] - v[1]) < 30) continue; const w = bad(h) - area2(h) / 4000; if (!b || w < b.w) b = { w, P }; } return b ? b.P : []; };
+  C.pads = two ? pads() : corner(); C.flat = two && C.pads.length ? corner(C.pads).slice(2) : []; C.ears = [];
+  if (two && C.pads.length) {
+    const Q = []; for (let s = 0; s < T.L; s += 2) { const p = T.pt(s), f = T.flat(s, 8); const q0 = f.n[0] >= 0.93 ? 0 : Math.abs(f.n[1]) > 0.97 && p.x > x1 - 32 ? 6 : -1; if (q0 < 0 || f.e > 1.6 || !offUsb(s, 17) || (Lk && wrap(s - Lk.s, T.L) < Lk.hw + 16)) continue; Q.push({ s, w: q0, p, x: p.x + f.n[0] * CS.earO, y: p.y + f.n[1] * CS.earO, n: f.n }); }
+    let b = null; for (let i = 0; i < Q.length; i++) for (let j = i + 1; j < Q.length; j++) { const h = Math.abs(Q[i].y - Q[j].y); if (h < 32) continue; const v = bad(turn(hull([...C.pads, [Q[i].x, Q[i].y], [Q[j].x, Q[j].y]]))) - h * 0.08 + Q[i].w + Q[j].w; if (!b || v < b.v) b = { v, q: [Q[i], Q[j]].sort((a, b) => a.y - b.y) }; }
+    if (b) C.ears = b.q.map(q => ({ ...q, ring: earRing(q, O) })); else notes.push('內側的直邊太短，放不下兩支調整腳。');
+  }
+  return !two || C.ears.length; }; if (!place(1e9) && kind && !place(xIn - 48)) place(1e9); // 接口擋到調整腳的位置時，把接口往外側挪
+  const sup = [...C.pads, ...(C.ears.length ? C.ears.map(q => [q.x, q.y]) : C.flat)]; C.out = sup.length > 2 ? Math.max(...ks.map(k => outside(k, turn(hull(sup))))) : 0; return C;
+}
+// 耳朵：圓和外牆之間用大圓弧接起來
+function earRing(q, O) { const box = [rectRing(q.p.x - 24, q.p.y - 24, 48, 48)], a = closeP(clip('or', [turn(circRing(q.x, q.y, CS.earR, 60))], clip('and', [O], box)), 7), r = clip('not', clip('and', a, [rectRing(q.p.x - 23, q.p.y - 23, 46, 46)]), offset([O], -1)); return tidy(openP(r, 0.55, 0.02).filter(p => inRing([q.x, q.y], p))[0]); }
+// 墊高角度 deg 時，每支調整腳從殼底伸出多少、螺桿要多長。底座本身高 CS.foot
+function legsOf(c, deg) { const t = Math.tan(deg * Math.PI / 180); return c.ears.map(q => { const p = CS.pad + t * (q.x - c.pads[0][0]), need = CS.ear + 5 + p - CS.foot; return { p, need, bolt: M6L.find(l => l >= need) || M6L[M6L.length - 1] }; }); }
+const minTilt = c => c.ears.length ? Math.max(...c.ears.map(q => Math.atan2(CS.foot - CS.pad, q.x - c.pads[0][0]) * 180 / Math.PI)) : 0;
+
+// 一疊水平切片。每片 { z0, z1, add, cut }，同一高度先聯集再挖
+function stack(items) {
+  const zs = [...new Set(items.flatMap(q => [q.z0, q.z1]).map(z => +z.toFixed(4)))].sort((a, b) => a - b), tri = []; let vol = 0;
+  for (let k = 1; k < zs.length; k++) { const a = zs[k - 1], b = zs[k], on = items.filter(q => q.z0 < b - 1e-6 && q.z1 > a + 1e-6), A = on.flatMap(q => q.raw ? q.add : (q.add || []).map(r => turn(r))), X = on.flatMap(q => q.cut || []).map(r => turn(r)); if (!A.length) continue; let P = clip('or', A); if (X.length) P = clip('not', P, X); vol += areaOf(P) * (b - a); slab(P, a, b, tri); }
+  return { tri, vol: vol / 1000 };
+}
+// 去掉離直線不到 e 的點（Douglas–Peucker），檔案才不會太大
+function thin(r, e) {
+  const n = r.length; if (n < 9) return r; let far = 0, d0 = 0; r.forEach((p, i) => { const d = Math.hypot(p[0] - r[0][0], p[1] - r[0][1]); if (d > d0) { d0 = d; far = i; } }); const keep = new Uint8Array(n); keep[0] = keep[far] = 1;
+  const go = [[0, far], [far, n]]; while (go.length) { const [a, b] = go.pop(); let m = 0, k = -1; for (let i = a + 1; i < b; i++) { const d = ptSeg(r[i], r[a], r[b % n]); if (d > m) { m = d; k = i; } } if (m > e) { keep[k] = 1; go.push([a, k], [k, b]); } } const o = r.filter((p, i) => keep[i]); return o.length > 2 ? o : r;
+}
+function slab(P, a, b, tri) {
+  const R = P.map(r => thin(tidy(r), 0.02)).filter(r => r.length > 2 && Math.abs(area2(r)) > 0.04), out = R.filter(r => area2(r) > 0), hol = R.filter(r => area2(r) < 0), own = new Map(out.map(r => [r, []]));
+  for (const h of hol) { const o = out.filter(r => inRing(h[0], r)).sort((x, y) => area2(x) - area2(y))[0]; if (o) own.get(o).push(h); }
+  for (const [o, hs] of own) { fillRing(o, hs, a, false, tri); fillRing(o, hs, b, true, tri); wallRing(o, false, a, b, tri); for (const h of hs) wallRing(h, true, a, b, tri); }
+}
+// 側壁：把牆攤平成長條，在 (s, z) 平面上挖洞，再捲回外框。holes 是 (s, z) 的圈，bev 是外側洞緣斜進去的量。外框第一點是接縫，不能有洞跨過
+function wallShell(O, I, z0, z1, holes, bev, tri) {
+  const T = track(O), n = O.length, snap = new Map(), q3 = v => Math.round(v * 200) / 200; T.S.forEach(s => { for (const d of [-1, 0, 1]) snap.set(Math.round(s * 200) + d, s); }); const sn = v => snap.get(Math.round(v * 200)) ?? q3(v), fix = r => r.map((p, i) => { const a = r[(i + r.length - 1) % r.length], b = r[(i + 1) % r.length], ds = b[0] - a[0], dz = b[1] - a[1], g = Math.round(p[0]); return Math.abs(ds) > 0.9 * Math.abs(dz) && Math.min(Math.hypot(p[0] - a[0], p[1] - a[1]), Math.hypot(b[0] - p[0], b[1] - p[1])) > 0.95 ? [sn(g), p[1] + (sn(g) - p[0]) * dz / ds] : [sn(p[0]), p[1]]; }); // 點沿著洞緣滑到每 1 mm 的格線上，三角面才不會太多
+  const hs = holes.map(h => { const r = turn(h.r), e = h.bev === false ? 0 : bev; return [fix(e ? grown(r, e) : r), fix(r)]; }), G = [0, 1].map(k => hs.map(h => h[k])), S = [...new Set([...T.S, ...hs.flat().flatMap(r => r.map(p => p[0]))])].sort((a, b) => a - b), at = new Map(S.map((s, i) => [s, i]));
+  const seg = []; { let i = 0; S.forEach((s, k) => { while (i < n - 1 && T.S[i + 1] <= s + 1e-9 && k < S.length - 1) i++; seg.push(i); }); }
+  const P = (s, z, t) => { const k = at.get(s), i = k === S.length - 1 ? 0 : seg[k], f = k === S.length - 1 ? 0 : (s - T.S[i]) / (T.S[i + 1] - T.S[i]), j = (i + 1) % n, a = O[i], b = O[j], c = I[i], d = I[j], w = t / CS.wall, x0 = a[0] + (b[0] - a[0]) * f, y0 = a[1] + (b[1] - a[1]) * f, x1 = c[0] + (d[0] - c[0]) * f, y1 = c[1] + (d[1] - c[1]) * f; return [x0 + (x1 - x0) * w, y0 + (y1 - y0) * w, z]; };
+  // 每條洞緣在所有直線 S 上切開
+  const cutUp = (a, b) => { const i = at.get(a[0]), j = at.get(b[0]), o = [a]; if (i < j) for (let k = i + 1; k < j; k++) o.push([S[k], a[1] + (b[1] - a[1]) * (S[k] - a[0]) / (b[0] - a[0])]); else for (let k = i - 1; k > j; k--) o.push([S[k], a[1] + (b[1] - a[1]) * (S[k] - a[0]) / (b[0] - a[0])]); o.push(b); return o; };
+  const depth = [0, bev ? Math.min(0.8, bev * 1.3) : 0], edges = G.map(R => R.map(r => r.map((p, i) => cutUp(p, r[(i + 1) % r.length]))));
+  for (const [k, t] of [[0, 0], [1, CS.wall]]) {
+    const E = Array.from({ length: S.length }, () => []), pts = Array.from({ length: S.length }, () => []); for (const r of edges[k]) for (const e of r) for (let i = 1; i < e.length; i++) { const [a, b] = [e[i - 1], e[i]], ia = at.get(a[0]), ib = at.get(b[0]); pts[ia].push(a[1]); if (ia === ib) continue; E[Math.min(ia, ib)].push(ia < ib ? [a[1], b[1]] : [b[1], a[1]]); }
+    for (let i = 0; i < S.length - 1; i++) { const e = E[i].sort((a, b) => a[0] + a[1] - b[0] - b[1]), lim = [[z0, z0], ...e, [z1, z1]];
+      for (let j = 0; j < lim.length; j += 2) { const lo = lim[j], hi = lim[j + 1], ch = (c, u, v) => [u, ...[...new Set(pts[c])].filter(z => z > u + 1e-9 && z < v - 1e-9).sort((a, b) => a - b), ...(v > u + 1e-9 ? [v] : [])], A = ch(i, lo[0], hi[0]), B = ch(i + 1, lo[1], hi[1]); let a = 0, b = 0;
+        while (a < A.length - 1 || b < B.length - 1) { const adv = b >= B.length - 1 || (a < A.length - 1 && A[a + 1] < B[b + 1]), pa = P(S[i], A[a], t), pb = P(S[i + 1], B[b], t), pc = adv ? P(S[i], A[++a], t) : P(S[i + 1], B[++b], t); tri.push(k ? [pb, pa, pc] : [pa, pb, pc]); } } }
+  }
+  for (let i = 0; i < S.length - 1; i++) { const a = [0, CS.wall].map(t => P(S[i], z0, t)), b = [0, CS.wall].map(t => P(S[i + 1], z0, t)), c = [0, CS.wall].map(t => P(S[i], z1, t)), d = [0, CS.wall].map(t => P(S[i + 1], z1, t)); tri.push([a[0], b[1], b[0]], [a[0], a[1], b[1]], [c[0], d[0], d[1]], [c[0], d[1], c[1]]); }
+  // 洞的內壁：外側的圈（外斜）接到 depth，再直直通到內側
+  const band = (A, ta, B, tb) => { let i = 0, j = 0; const la = A.length - 1, lb = B.length - 1; while (i < la || j < lb) { const adv = j >= lb || (i < la && (i + 1) / la <= (j + 1) / lb), p = P(A[i][0], A[i][1], ta), q = P(B[j][0], B[j][1], tb), r = adv ? P(A[++i][0], A[i][1], ta) : P(B[++j][0], B[j][1], tb); tri.push([q, p, r]); } };
+  edges[0].forEach((r, h) => r.forEach((e, i) => { const f = edges[1][h][i]; const lv = hs[h][0] !== hs[h][1] && bev && holes[h].bev !== false; if (lv) { band(e, 0, f, depth[1]); band(f, depth[1], f, CS.wall); } else band(e, 0, f, CS.wall); }));
+}
+// 牆頂一圈：外緣照 prof 的輪廓收邊
+function rimShell(O, I, prof, z1, tri) {
+  const lv = [...prof.filter(p => p[0] < z1), [z1, 0]].map(([z, e]) => [z, grown(O, -e)]), n = O.length, Q = (a, b, c, d) => tri.push([a, b, c], [a, c, d]);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; for (let k = 1; k < lv.length; k++) { const [za, A] = lv[k - 1], [zb, B] = lv[k]; Q([...A[i], za], [...A[j], za], [...B[j], zb], [...B[i], zb]); } const [z0, A] = lv[0], B = lv[lv.length - 1][1]; Q([...I[i], z0], [...I[j], z0], [...A[j], z0], [...A[i], z0]); Q([...B[i], z1], [...B[j], z1], [...I[j], z1], [...I[i], z1]); Q([...I[j], z0], [...I[i], z0], [...I[i], z1], [...I[j], z1]); }
+}
+// 側面的洞。segs：牆上可以挖的區段 [a, b]，zt 到 zb 是可以挖的高度
+function sideHoles(segs, zt, zb, bio) {
+  const out = [], h = zb - zt;
+  for (const [a, b] of segs) {
+    const L = b - a; if (L < 11) continue;
+    if (!bio) { const n = Math.max(1, Math.round(L / U)), p = L / n; for (let i = 0; i < n; i++) out.push(softRing(rectRing(a + i * p + CS.strut / 2, zt, p - CS.strut, h), 0, Math.min(SOFT, h / 2 - 0.05))); continue; }
+    // 仿生：斜的骨架，寬窄交錯；牆夠高時上下兩排錯開
+    const t = PM.strut, x0 = a + 1.2, x1 = b - 1.2, tall = h > 12, n = Math.max(1, Math.round((x1 - x0) / (tall ? 15.5 : 14))), w = Array.from({ length: n }, (_, i) => [1, 1.28, 0.86, 1.14][i % 4]), sum = w.reduce((p, q) => p + q, 0); let x = x0; const X = [x0, ...w.map(v => x += v * (x1 - x0) / sum)], lean = i => i === 0 || i === n ? 0 : (i % 2 ? 1 : -1) * h * (tall ? 0.2 : 0.28);
+    for (let i = 0; i < n; i++) {
+      const l = i ? t / 2 : 0, r = i < n - 1 ? t / 2 : 0, q = [[X[i] + l - lean(i), zt], [X[i + 1] - r - lean(i + 1), zt], [X[i + 1] - r + lean(i + 1), zb], [X[i] + l + lean(i), zb]];
+      const split = tall && i % 2 === 1 && X[i + 1] - X[i] > 12; if (!split) { out.push(...stone(q)); continue; }
+      const f = i % 4 === 1 ? 0.6 : 0.46, k = v => zt + h * v, on = (e, v) => [q[e === 0 ? 0 : 1][0] + (q[e === 0 ? 3 : 2][0] - q[e === 0 ? 0 : 1][0]) * v, k(v)], up = f - 0.08, g = t * 0.3 / h; // 磨圓後會再縮，中間的骨架先留細一點
+      // 上下兩顆。上面那顆的底可以斜，下面那顆的頂要平，才印得起來
+      out.push(...stone([q[0], q[1], on(1, (i % 4 === 1 ? f : up) - g), on(0, (i % 4 === 1 ? up : f) - g)]), ...stone([on(0, f + g), on(1, f + g), q[2], q[3]]));
+    }
+  }
+  return out;
+}
+// 四邊形磨成鵝卵石
+function stone(q) { const p = turn(q), A = area2(p) / 2; if (A < 14) return []; const L = p.reduce((s, a, i) => s + Math.hypot(a[0] - p[(i + 1) % 4][0], a[1] - p[(i + 1) % 4][1]), 0), n = Math.max(26, Math.round(L / 1.4)), r = blur(along0(p, n), Math.round((n / 13) ** 2)); return clip('and', [r], [p]).filter(r => area2(r) > 20).map(r => tidy(r, 0.012)); }
+// 側壁的孔是立著印的，孔頂懸空：平的一段不超過 b，兩邊用 45° 收，就不用支撐。在孔裡找面積最大的放法
+function arch(r, b, bio) {
+  const ys = r.map(p => p[1]), y0 = Math.min(...ys), y1 = Math.max(...ys), d = 0.25, V = [];
+  for (let y = y0 + d / 2; y < y1; y += d) { let l = 1e9, h = -1e9; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; if ((p[1] > y) !== (q[1] > y)) { const x = p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]); l = Math.min(l, x); h = Math.max(h, x); } }); V.push([y, l, h]); }
+  let best = null, full = 0; for (const [, l, h] of V) full += h - l;
+  for (let i = 0; i < V.length * 0.6; i += 2) { const [y, l, h] = V[i], w = Math.min(b, h - l), free = h - l - w; for (let k = 0; k <= 6; k++) { const a = l + free * k / 6; let A = 0; for (let j = i; j < V.length; j++) A += Math.max(0, Math.min(V[j][2], a + w + V[j][0] - y) - Math.max(V[j][1], a - V[j][0] + y)); if (!best || A > best.A) best = { A, a, w, y: y - d / 2 }; } }
+  if (!best || best.A > full * 0.985) return [r];
+  const { a, w, y } = best, k = y1 - y + 1, out = clip('and', [turn(r)], [[[a, y], [a + w, y], [a + w + k, y + k], [a - k, y + k]]]).filter(q => area2(q) > 28);
+  return out.map(q => { const L = q.reduce((t, p, i) => t + Math.hypot(p[0] - q[(i + 1) % q.length][0], p[1] - q[(i + 1) % q.length][1]), 0), e = blur(along0(q, Math.max(26, Math.round(L / 1.4))), bio ? 4 : 2); return tidy(clip('and', [turn(e)], [q])[0] || q, 0.012); });
+}
+// 螺帽凹槽的天花板分三層搭橋：先留長條，再留方孔，最後才是圓孔，不用支撐材也印得平
+const nutTrap = (x, y, r, af, z, zEnd) => { const h = hexRing(x, y, af, Math.PI / 6), sq = rectRing(x - r, y - r, 2 * r, 2 * r); return [{ z0: z, z1: zEnd, cut: [h] }, { z0: z - 0.2, z1: z, cut: clip('and', [turn(h)], [rectRing(x - r, y - 30, 2 * r, 60)]) }, { z0: z - 0.4, z1: z - 0.2, cut: [sq] }]; };
+const egg = (x, y, a, n = 2.7) => Array.from({ length: 44 }, (_, i) => { const t = 2 * Math.PI * i / 44, c = Math.cos(t), s = Math.sin(t); return [x + Math.sign(c) * Math.abs(c) ** (2 / n) * a, y + Math.sign(s) * Math.abs(s) ** (2 / n) * a]; });
+// 一塊定位板對應的底殼。p 是 plateShape 的結果。回傳三角面（左半的方向，z 往下）、體積、開孔率
+function caseShape(m, p) {
+  const c = m.cas, { W, H, F: Fz, D, O, link: K } = c, fl = c.flip, bio = !!(m.look && m.look.bio), X = P => fl ? flipX(P, W) : P.map(r => turn(r)), R1 = r => fl ? { ...r, x: W - r.x - (r.w || 0) } : r, items = [], cut = [], keep = [], I0 = offset([O], -CS.wall);
+  const loc = (t, n) => K ? [K.x + K.u[0] * t - K.n[0] * (CS.wall + n), K.y + K.u[1] * t - K.n[1] * (CS.wall + n)] : null, box = (t0, t1, n0, n1) => turn([loc(t0, n0), loc(t1, n0), loc(t1, n1), loc(t0, n1)]);
+  // 底座：對準定位板每一根支撐柱
+  const foot = p.posts.map(q => { if (q.r) return null; const r = q.ring ? turn(q.ring) : rr(q); return X([r])[0]; }).filter(Boolean).flatMap(r => offset([r], 0.4)), scr = p.posts.filter(q => q.r).map(q => R1({ x: q.x, y: q.y }));
+  if (foot.length) items.push({ z0: TALL, z1: Fz, add: foot }); keep.push(...offset(foot, 0.1));
+  for (const s of scr) { items.push({ z0: TALL, z1: Fz, add: [circRing(s.x, s.y, 4)] }, { z0: TALL, z1: c.zn - 0.4, cut: [circRing(s.x, s.y, 1.2, 24)] }, ...nutTrap(s.x, s.y, 1.2, 4.3, c.zn, D)); keep.push(circRing(s.x, s.y, 4.6)); }
+  const pads = [...c.pads, ...c.flat]; for (const [x, y] of pads) { cut.push({ z0: D - CS.padD, z1: D, cut: [circRing(x, y, CS.padR)] }); keep.push(circRing(x, y, CS.padR + 2)); }
+  for (const e of c.ears) { items.push({ z0: D - CS.ear, z1: D, add: [e.ring] }, { z0: D - CS.ear, z1: D - CS.nut - 0.4, cut: [circRing(e.x, e.y, 3.25)] }, ...nutTrap(e.x, e.y, 3.25, 10.3, D - CS.nut, D)); const b = [e.p.x - e.n[0] * 3, e.p.y - e.n[1] * 3]; keep.push(circRing(...b, 12)); }
+  // 接口的座
+  const T0 = track(O), side = [], zone = c.usb.map(q => [q.s, q.w + 3.2]), open = [];
+  if (K && c.kind === 'gx') { zone.push([K.s, 10.8]); side.push({ s: K.s, r: a => circRing(a, c.zc, 6.1, 60) }); cut.push({ z0: Fz, z1: D, cut: [box(-9.6, 9.6, 0, 4.4)] }); }
+  if (K && c.kind === 'usbc') {
+    const w = c.bw / 2, l = c.bl, a = Fz - 2, z = c.D - 0.6; zone.push([K.s, 10.2]); side.push({ s: K.s, r: v => softRing(rectRing(v - 6.7, c.zc - 3.7, 13.4, 7.4), 0, 2) });
+    for (const q of [-1, 1]) { const b = (t0, t1, n0, n1) => box(Math.min(q * t0, q * t1), Math.max(q * t0, q * t1), n0, n1), sn = l * 0.5; items.push({ z0: a, z1: Fz, add: [b(w - 2.2, w + 4.4, -0.3, l + 2.4)] }, { z0: a - 1.4, z1: a, add: [b(w + 0.2, w + 4.4, -0.3, sn - 2.4), b(w + 0.2, w + 4.4, sn + 2.4, l + 2.4)] }, { z0: a, z1: z, cut: [circRing(...loc(q * (w + 1.2), sn), 0.85, 20)] }); keep.push(b(w - 3, w + 5.2, -1, l + 3.2)); }
+    items.push({ z0: a - 1.4, z1: Fz, add: [box(-w + 1, w - 1, l + 0.3, l + 2.4)] }); keep.push(box(-w, w, l - 0.6, l + 3.2));
+  }
+  c.screws = scr; for (const e of c.ears) { const q = clip('and', [turn(e.ring)], offset([O], 0.4)).flat().map(v => { let b = null; for (let s = e.s - 30; s < e.s + 30; s += 0.5) { const z = T0.pt(s), d = Math.hypot(z.x - v[0], z.y - v[1]); if (!b || d < b.d) b = { d, s: s - e.s }; } return b.s; }); zone.push([e.s + (Math.max(...q) + Math.min(...q)) / 2, (Math.max(...q) - Math.min(...q)) / 2 + 1.2]); }
+  // 底面的洞：定位板的鏤空同位置、每顆軸體底下一個、主控和二極體底下也開
+  const inner = offset([O], -(CS.gap + CS.wall + RIM)), wins = X((p.soft || []).map(w => [...w])), keyR = [...m.keys.map(k => [k, 7]), ...m.encs.map(k => [k, 7.4])].map(([k, a]) => { const q = R1({ x: k.X, y: k.Y }); return bio ? egg(q.x, q.y, a + 0.5) : softRing(rectRing(q.x - a, q.y - a, 2 * a, 2 * a), 0, 2.5); });
+  const u = R1(m.mcu), lay = u.w > u.h, picoR = Array.from({ length: 4 }, (_, i) => { const t = (i - 1.5) * 13.1, x = u.x + u.w / 2 + (lay ? t : 0), y = u.y + u.h / 2 + (lay ? 0 : t), a = lay ? 4.9 : 8, b = lay ? 8 : 4.9; return softRing(rectRing(x - a, y - b, 2 * a, 2 * b), 0, bio ? 4.6 : 2.5); });
+  const dio = p.cradle ? p.cradle.slots.map(R1).map(r => softRing(r.w > r.h ? rectRing(r.x, r.y - 0.8, r.w, r.h + 1.6) : rectRing(r.x - 0.8, r.y, r.w + 1.6, r.h), 0, 3)) : [];
+  const first = [...keyR, ...picoR, ...dio].map(r => turn(r)), W2 = clip('not', wins, [...offset(first, 3.4), ...keep.map(r => turn(r))]), all = clip('and', [...clip('not', clip('or', first), keep.map(r => turn(r))), ...W2], inner), soft = P => openP(P, bio ? 2 : 1.6, 0.03).filter(r => area2(r) > 28).map(r => tidy(r));
+  let holes = soft(all.filter(r => area2(r) > 0));
+  // 剩下還是實心的大塊，再補洞
+  { const rest = openP(clip('not', inner, [...offset(holes, 3.4, 0.05), ...offset(keep.map(r => turn(r)), 0.6, 0.05), ...(K ? [box(-K.hw, K.hw, -1, 6)] : [])]), 2.2, 0.05).filter(r => Math.abs(area2(r)) > 40); if (rest.length) { const more = bio ? cellsOf(rest, PM.strut, 200) : gridCells(rest); holes.push(...soft(clip('and', more.map(r => turn(r)), rest))); } }
+  c.open = areaOf(holes) / (area2(O) / 2); const plate = [turn(O)], ch = bio ? [[0.6, 0.12], [0.4, 0.3], [0.2, 0.55]] : [[0.2, 0.25]], body = clip('not', plate, holes); // 殼底朝下的邊緣磨圓，最底一層退縮
+  items.push({ z0: Fz, z1: D - ch[0][0], add: body, raw: 1 }); ch.forEach(([h, e], i) => items.push({ z0: D - h, z1: D - (ch[i + 1] ? ch[i + 1][0] : 0), add: offset(body, -e), raw: 1 }));
+  const st = stack([...items, ...cut]), tri = st.tri;
+  // 側壁：接縫放在第一個實心區的起點
+  const s0 = zone[0][0] - zone[0][1] + 0.3, A = T0.pt(s0), k = T0.S.findIndex((s, i) => i && s > ((s0 % T0.L) + T0.L) % T0.L) , O1 = [[A.x, A.y], ...(k < 0 ? O : [...O.slice(k), ...O.slice(0, k)]).filter(p => Math.hypot(p[0] - A.x, p[1] - A.y) > 0.05)], T1 = track(O1), pos = s => (((s - s0) % T0.L) + T0.L) % T0.L;
+  // 開口兩邊的直邊上多放一點，內外兩面的孔才會正對
+  const more = [...(K ? [pos(K.s) - 7.2, pos(K.s) + 7.2] : []), ...c.usb.flatMap(q => [pos(q.s) - q.w - 0.6, pos(q.s) + q.w + 0.6])].map(s => [((s % T1.L) + T1.L) % T1.L]).filter(([s]) => T1.S.every(v => Math.abs(v - s) > 0.3)), O2 = [...O1.map((p, i) => [T1.S[i], p]), ...more.map(([s]) => { const p = T1.pt(s); return [s, [p.x, p.y]]; })].sort((a, b) => a[0] - b[0]).map(q => q[1]), I2 = grown(O2, -CS.wall), T = track(O2);
+  const z = zone.map(([s, w]) => [pos(s) - w, pos(s) + w]).sort((a, b) => a[0] - b[0]), segs = []; let e = 0; for (const [a, b] of z) { if (a - e > 0) segs.push([e, a]); e = Math.max(e, b); } if (T.L - e > 0) segs.push([e, T.L]);
+  const zb = Fz - 0.8, sh = sideHoles(segs, CS.top, zb, bio).flatMap(r => { const x = r.map(p => p[0]), a = Math.min(...x), b = Math.max(...x), f = bio ? 12 : 13; return arch(r, T.flat((a + b) / 2, f / 2).e > 0.6 ? 5 : f, bio); }), usbH = c.usb.map(q => ({ r: softRing(rectRing(pos(q.s) - q.w, 1.4, 2 * q.w, 8.2), 0, 1.2), bev: false })), wall = [...sh.map(r => ({ r })), ...usbH, ...side.map(q => ({ r: q.r(pos(q.s)), bev: false }))];
+  const tw = [], tr = []; wallShell(O2, I2, 1, Fz, wall, bio ? 0.5 : 0, tw); rimShell(O2, I2, bio ? PROF.soft : [[0, 0]], 1, tr);
+  const Aw = T.L * Fz, Ah = wall.reduce((s, h) => s + Math.abs(area2(h.r)) / 2, 0); c.sideOpen = sh.reduce((s, r) => s + Math.abs(area2(r)) / 2, 0) / (T.L * D);
+  return { tri: [...tri, ...tw, ...tr], parts: [{ n: 'floor', tri }, { n: 'wall', tri: tw }, { n: 'rim', tri: tr }], vol: st.vol + (Aw - Ah) * CS.wall * 0.985 / 1000, holes, sideN: sh.length, side: sh };
+}
+// 規則風格：實心大塊用 19.05 的格子切開，肋條寬 RIB
+function gridCells(P) { const xs = P.flat().map(p => p[0]), ys = P.flat().map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, nx = Math.max(1, Math.round(w / U)), ny = Math.max(1, Math.round(h / U)), a = w / nx, b = h / ny, out = []; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) out.push(rectRing(x0 + i * a + (i ? RIB / 2 : 0), y0 + j * b + (j ? RIB / 2 : 0), a - (i ? RIB / 2 : 0) - (i < nx - 1 ? RIB / 2 : 0), b - (j ? RIB / 2 : 0) - (j < ny - 1 ? RIB / 2 : 0))); return out; }
+// 列印方向：殼底貼平台，不用翻面
+function casePrint(m, s) { const c = m.cas, f = c.flip, t = s.tri.map(q => q.map(([x, y, z]) => [f ? c.W - x : x, c.H - y, c.D - z])); if (f) t.forEach(q => q.reverse()); let a = 1e9, b = 1e9; for (const q of t) for (const p of q) { if (p[0] < a) a = p[0]; if (p[1] < b) b = p[1]; } for (const q of t) for (const p of q) { p[0] -= a; p[1] -= b; } return t; }
+const caseBox = c => { const P = [c.O, ...c.ears.map(e => e.ring)].flat(), x = P.map(p => p[0]), y = P.map(p => p[1]); return [Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)]; };
+// 接口在定位板底下佔的範圍（這塊板自己的方向），支撐柱要讓開
+function linkBox(c) { const K = c.link, h = K.hw - (c.kind === 'gx' ? 0 : 0.2), P = [[-h, 0], [h, 0], [h, K.deep], [-h, K.deep]].map(([t, n]) => [K.x + K.u[0] * t - K.n[0] * (CS.wall + n), K.y + K.u[1] * t - K.n[1] * (CS.wall + n)]), x = P.map(p => c.flip ? c.W - p[0] : p[0]), y = P.map(p => p[1]), x0 = Math.min(...x), y0 = Math.min(...y); return { x: x0, y: y0, w: Math.max(...x) - x0, h: Math.max(...y) - y0 }; }
+const KASE = new WeakMap(), kaseOf = (m, p) => { if (!KASE.has(m.cas)) KASE.set(m.cas, caseShape(m, p || plateShape(m, 14))); return KASE.get(m.cas); };
+// 接線對照：Pico 腳號、訊號、接口的腳
+const LINKW = { gx: [['39', 'VSYS（供電）', '1 號腳'], ['38', 'GND', '2 號腳'], ['1', 'GP0（傳資料）', '3 號腳']], usbc: [['39', 'VSYS（供電）', 'VBUS'], ['38', 'GND', 'GND'], ['1', 'GP0（傳資料）', 'D+']] };
+const linkText = c => !c || !c.link ? '' : c.kind === 'gx' ? '兩邊的插座都這樣接，插座背面印有腳號。連接線兩頭同號相接。' : '兩片轉接板都這樣接，CC、D-、SBU 不接。左右之間用一條能傳資料的 C 對 C 線，只能充電的線不行。這個孔不能插電腦或充電器。';
+// 底殼說明檔的內容：零件表與組裝順序
+function caseNotes(ms, deg) {
+  const cs = ms.map(m => m.cas), c = cs[0], k = c.ears.length, on = k && deg >= Math.max(...cs.map(minTilt)), leg = on ? cs.flatMap(q => legsOf(q, deg)) : [], L = Math.max(0, ...leg.map(q => q.bolt)), n = cs.reduce((s, q) => s + q.screws.length, 0), two = ms.length > 1, li = [];
+  li.push(`M2 螺絲（圓頭或杯頭）長 ${c.bolt} mm：${n} 顆。M2 六角螺帽：${n} 顆。`);
+  if (c.link) li.push(c.kind === 'gx' ? 'GX12-3 三孔航空插座（鎖在面板上的那種）2 個、GX12-3 插頭 2 個、三芯線 1 條（外徑 5 mm 以內）。' : `Type-C 母座轉接板 2 片（板寬 ${c.bw}、板長 ${c.bl}、板厚 1.6 mm，有引出 VBUS、GND、D+）、M2 × 6 mm 自攻螺絲 4 顆、能傳資料的 C 對 C 線 1 條。`);
+  if (on) li.push(`M6 調整腳（螺桿長 ${L} mm，底座能擺動的最好）：4 支。M6 六角螺帽：8 顆。`); li.push(`半球形橡膠墊（直徑 10 mm、高 3 到 4 mm）：${(on ? 2 : 4) * ms.length} 顆。`);
+  const st = []; if (c.link) st.push(c.kind === 'gx' ? '三條線先焊在插座背面，每個焊點套熱縮管，線長留 120 mm。插座從外面穿進側壁的圓孔，墊片和螺帽從裡面套進線、鎖緊。' : '轉接板的母座朝外，平放在底殼的座上，板邊頂住側壁內側。兩側各鎖一顆 M2 自攻螺絲，用螺絲頭壓住板邊。母座前緣要和板邊齊平，或凸出 1 mm 以內。');
+  if (c.link) st.push('接線：' + LINKW[c.kind].map(([p, s, q]) => `Pico 第 ${p} 腳 ${s}${/\w$/.test(s) ? ' ' : ''}接 ${q}`).join('；') + '。' + linkText(c)); if (on) st.push('M6 螺帽壓進耳朵底下的六角槽。調整腳從下面鎖進去，上面再套一顆螺帽。調到想要的高度後，把上面那顆鎖緊。');
+  st.push('先把韌體燒好、線都量過，再裝定位板。定位板放進底殼，正面和底殼上緣齊平。'); st.push(`M2 螺絲從正面鎖下去，螺帽從底下放進六角槽，槽邊點一滴膠，螺帽就不會掉。全部先鎖一半，再輪流鎖緊。之後要拆，從正面轉開這 ${cs[0].screws.length} 顆螺絲，定位板就能整片拿起來。`); st.push(on ? '外側兩個圓形淺槽貼橡膠墊。' : '底下四個圓形淺槽貼橡膠墊。');
+  const h = on ? cs.map((q, i) => `${two ? ['左半', '右半'][i] : ''}後腳 ${legsOf(q, deg)[0].p.toFixed(0)} mm、前腳 ${legsOf(q, deg)[1].p.toFixed(0)} mm`) : [];
+  return `4. 底殼
+   檔案：${two ? '底殼-左半.stl、底殼-右半.stl' : '底殼.stl'}。已經擺好，殼底貼平台，不用支撐，列印設定和定位板相同。
+   側壁孔頂和接口開口的上緣是懸空搭橋，多在 13 mm 以內。切片軟體如果提示懸空，不要加支撐，橋接風扇開到最大。
+   高 ${c.D.toFixed(1)} mm（不含腳），由${c.link ? (c.kind === 'gx' ? '三孔航插的螺帽（對角 17 mm）' : 'Type-C 轉接板') : '支撐柱和 USB 插頭'}決定。定位板四周留 ${CS.gap} mm 的縫。
+
+   零件：
+${li.map(t => '     ' + t).join('\n')}
+
+   組裝順序：
+${st.map((t, i) => `     ${i + 1}. ${t}`).join('\n')}
+${on ? `
+   墊高 ${deg}°：從殼底量到桌面，${[...new Set(h.map(t => t.replace(/^[左右]半/, '')))].length === 1 ? '兩半都是' + h[0].replace(/^[左右]半/, '') : h.join('；')}。腳座高度以 ${CS.foot} mm 計算，高度可以無段微調。
+   第一次用先從小角度開始，手腕覺得不舒服就調低。
+` : ''}   三條線插拔之前，先拔掉電腦的 USB。同時只插一邊的 USB。
+`;
 }
 </script><script>/* three.js 0.188.0, https://threejs.org
 The MIT License
@@ -5874,7 +6103,7 @@ const View3D = (() => {
   const CAP = { base: 9.02, top: 7.35, rim: 1, h: 5, dish: 0.95, lift: 3.55 };
   const SW3 = { flange: 7.5, flangeH: 0.8, top: 3.1, body: 6.97, depth: 2.2, tip: 5.2, post: 2.4, postTip: 5.5, stem: 3.25, stemTop: 6.4 }; // 凱華 Choc V2 原廠圖
   const CAPC = { black: ['#17171a', .5], white: ['#ecebe7', .52], grey: ['#77797d', .5], cream: ['#dccfb4', .52], navy: ['#1d2b45', .5] }, PLC = { black: ['#1b1b1d', .62], white: ['#e9e8e4', .6], grey: ['#85878a', .6] };
-  let R = null, scene, cam, world, mats, cv, floor, raf = 0, dirty = true, look = { az: -.42, el: .78, zoom: 1, px: 0, py: 0 }, goal = null, size = [200, 100], live = false, box0 = null, caps = [], built = null;
+  let R = null, scene, cam, world, mats, cv, floor, raf = 0, dirty = true, look = { az: -.42, el: .78, zoom: 1, px: 0, py: 0 }, goal = null, size = [200, 100], live = false, box0 = null, caps = [], built = null, halves = [], lo = -TALL, hi = 9;
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sm = t => (t = clamp(t, 0, 1), t * t * (3 - 2 * t));
 
   const geo = (pos, idx) => { const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(new Float32Array(pos), 3)); if (idx) g.setIndex(idx); g.computeVertexNormals(); return g; };
@@ -5916,6 +6145,7 @@ const View3D = (() => {
   }
   const fromOut = o => { const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(new Float32Array(o.pos), 3)); g.setAttribute('normal', new T3.BufferAttribute(new Float32Array(o.nor), 3)); g.setIndex(o.idx); return g; };
 
+  const facet = g => { const q = g.toNonIndexed(); q.computeVertexNormals(); return q; }; // 六角螺帽要有稜角
   function init(canvas) {
     cv = canvas; R = new T3.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); R.toneMapping = T3.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = T3.PCFShadowMap; R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     scene = new T3.Scene(); scene.background = new T3.Color('#d9d6d1'); cam = new T3.PerspectiveCamera(26, 2, 10, 4000);
@@ -5925,7 +6155,7 @@ const View3D = (() => {
     const pm = new T3.PMREMGenerator(R); scene.environment = pm.fromScene(room, .035).texture; scene.environmentIntensity = .62; pm.dispose();
     const key = new T3.DirectionalLight('#fff6ea', 2.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0006; key.shadow.normalBias = .12; key.shadow.radius = 5; scene.add(key, key.target); const under = new T3.DirectionalLight('#eef3ff', 1.1); scene.add(under, under.target); scene.userData = { key, under };
     const std = (color, roughness, metalness = 0, more) => new T3.MeshStandardMaterial({ color, roughness, metalness, ...more });
-    mats = { cap: std('#17171a', .5), plate: std('#1b1b1d', .62, 0, { side: T3.DoubleSide }), sw: std('#222327', .45), swt: std('#34363b', .35), stem: std('#6b3b22', .5), pin: std('#d9b36a', .28, 1), wire: std('#c8683a', .24, 1), tin: std('#c9ccd1', .3, 1), slug: std('#cf4a22', .38, .25), glass: new T3.MeshPhysicalMaterial({ color: '#f1e6da', roughness: .04, transparent: true, opacity: .36, clearcoat: 1, clearcoatRoughness: .03, depthWrite: false }), band: std('#1d1110', .3), pcb: std('#0f6b46', .45), chip: std('#18191b', .5), gold: std('#d8b15c', .3, 1), silver: std('#c4c7cb', .32, 1), knob: std('#b9bcc1', .34, 1), white: std('#eceae4', .5), dark: std('#1a1a1a', .5) };
+    mats = { cap: std('#17171a', .5), plate: std('#1b1b1d', .62, 0, { side: T3.DoubleSide }), sw: std('#222327', .45), swt: std('#34363b', .35), stem: std('#6b3b22', .5), pin: std('#d9b36a', .28, 1), wire: std('#c8683a', .24, 1), tin: std('#c9ccd1', .3, 1), slug: std('#cf4a22', .38, .25), glass: new T3.MeshPhysicalMaterial({ color: '#f1e6da', roughness: .04, transparent: true, opacity: .36, clearcoat: 1, clearcoatRoughness: .03, depthWrite: false }), band: std('#1d1110', .3), pcb: std('#0f6b46', .45), chip: std('#18191b', .5), gold: std('#d8b15c', .3, 1), silver: std('#c4c7cb', .32, 1), knob: std('#b9bcc1', .34, 1), brass: std('#d3a24c', .3, 1), rubber: std('#26272a', .85), white: std('#eceae4', .5), dark: std('#1a1a1a', .5) };
     floor = new T3.Mesh(new T3.PlaneGeometry(4000, 4000), std('#d9d6d1', .95)); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.material.envMapIntensity = .9; scene.add(floor);
     bindInput();
   }
@@ -5933,7 +6163,7 @@ const View3D = (() => {
   function part(m, hw, dw) {
     const g = new T3.Group(), T = THICK, d = m.d, mesh = (geom, mat, cast = true) => { const q = new T3.Mesh(geom, mat); q.castShadow = cast; q.receiveShadow = true; g.add(q); return q; };
     const many = (geom, mat, at) => { if (!at.length) return null; const q = new T3.InstancedMesh(geom, mat, at.length), M = new T3.Matrix4(), rot = new T3.Matrix4(); at.forEach((p, i) => { M.makeTranslation(p[0], p[1], p[2]); if (p[3]) M.multiply(rot.makeRotationY(p[3])); q.setMatrixAt(i, M); }); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
-    const shape = plateShape(m, hw, undefined, dw); mesh(crease(platePrism(shape), p => [m.W - p[0], -p[2], m.H - p[1]]), mats.plate);
+    const shape = plateShape(m, hw, undefined, dw), K0 = m.cas; g.userData.plate = []; if (K0) caseParts(m, shape, g); const n0 = g.children.length; mesh(crease(platePrism(shape), p => [m.W - p[0], -p[2], m.H - p[1]]), mats.plate);
     // 鍵帽與矮軸
     const by = new Map(); for (const k of m.keys) { if (!by.has(k.w)) by.set(k.w, []); by.get(k.w).push([k.X, CAP.lift, k.Y]); }
     for (const [w, at] of by) caps.push(many(capGeo(w), mats.cap, at));
@@ -5966,18 +6196,42 @@ const View3D = (() => {
     for (const k of m.encs) { const r = knobR(k), K = new T3.Group(); K.position.set(k.X, 0, k.Y); g.add(K); const a = (geom, mat) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; K.add(q); };
       a(cube(-6, 6, -8.2, -LIP, -6, 6), mats.silver); a(cyl(3.5, -LIP, 4, 24), mats.gold); a(cyl(5.5, 0, 2, 6), mats.gold); const kn = []; for (let i = 0; i < 180; i++) kn.push(0); a(knurl(r, 3, 13.5), mats.knob); a(cyl(r - .9, 13.5, 13.9, 48, r - 1.2), mats.knob); a(cube(-.35, .35, 13.86, 13.96, -r + 1.6, -r * .45), mats.dark); }
     { const e = m.joints.filter(j => j.net[0] === 'E' && !j.mcu && m.encs.some(k => Math.hypot(j.x - k.X, j.y - k.Y) < 9)).map(j => [j.x, 0, j.y]); many(cyl(d / 2, -8.9, -T - d / 2, 12), mats.wire, e); many(cube(-.45, .45, -9.6, -7.6, -.2, .2), mats.silver, e.map(p => [p[0] + d / 2 + .3, 0, p[2]])); } // 旋鈕接腳在本體後方，線尾往後彎過去
-    return g;
+    g.userData.plate = g.children.slice(n0); return g;
+  }
+  // 底殼、接口、螺絲、軟墊。底殼用左半的方向計算，右半鏡射
+  function caseParts(m, shape, g) {
+    const c = m.cas, f = c.flip, X = x => f ? c.W - x : x, s = kaseOf(m, shape), G = new T3.Group(), add = (geom, mat, to = G) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; to.add(q); return q; }; g.add(G); g.userData.kase = G;
+    add(crease(f ? s.tri.map(t => [...t].reverse()) : s.tri, p => [X(p[0]), -p[2], p[1]]), mats.plate);
+    const at = (x, y, geom, mat) => { const q = add(geom, mat); q.position.set(X(x), 0, y); return q; };
+    for (const q of c.screws) { at(q.x, q.y, cyl(1.9, 0, 1.3, 28, 1.7), mats.brass); at(q.x, q.y, cyl(.75, 1.2, 1.34, 6), mats.dark); at(q.x, q.y, cyl(1, -c.bolt, 0, 16), mats.brass); at(q.x, q.y, facet(cyl(2.3, -c.zn - 1.6, -c.zn, 6)), mats.brass); }
+    if (c.link) { const K = c.link, L = new T3.Group(), A = (geom, mat) => add(geom, mat, L), n = [f ? -K.n[0] : K.n[0], K.n[1]]; L.position.set(X(K.x), -c.zc, K.y); L.rotation.y = Math.atan2(n[0], n[1]); G.add(L); const lay = q => q.rotateX(Math.PI / 2); // 局部座標：+Z 朝外
+      if (c.kind === 'gx') { A(lay(cyl(8, 0, 2, 40)), mats.silver); const th = []; for (let i = 0; i <= 10; i++) th.push(ring(i % 2 ? 5.95 : 5.55, 2, 0, 2 + i * .5, 40)); A(lay(loft([th])), mats.silver); A(lay(loft([[ring(5.55, 2, 0, 7, 40), ring(4.7, 2, 0, 7, 40)], [ring(4.7, 2, 0, 7, 40), ring(4.7, 2, 0, 3, 40)], [ring(4.7, 2, 0, 3, 40), ring(.001, 2, 0, 3, 40)]])), mats.dark);
+        A(facet(lay(cyl(8.66, -CS.wall - 2.6, -CS.wall, 6))), mats.silver); A(lay(cyl(5.9, -CS.wall - 5, 0, 32)), mats.silver); A(lay(cyl(5.2, -CS.wall - 8, -CS.wall - 5, 32)), mats.dark); for (let i = 0; i < 3; i++) { const t = i * 2 * Math.PI / 3 + Math.PI / 2, q = lay(cyl(.55, 3, 6.4, 12)), r = lay(cyl(.9, -CS.wall - 12, -CS.wall - 8, 12)); q.translate(2.5 * Math.cos(t), 2.5 * Math.sin(t), 0); r.translate(2.5 * Math.cos(t), 2.5 * Math.sin(t), 0); A(q, mats.gold); A(r, mats.gold); } }
+      else { const z = -CS.wall, w = c.bw / 2, b = -3.2; A(cube(-w, w, b, b + 1.6, z - c.bl, z), mats.pcb); const e = 4.47 - 1.6, sh = (r, ext, a, d) => lay(loft([[ring(r, 2, ext, a, 40), ring(r, 2, ext, d, 40)]])); A(sh(1.6, e, z - 7.3, z), mats.silver); A(sh(1.32, e, z - 5, z), mats.silver); A(lay(loft([[ring(1.6, 2, e, z, 40), ring(1.32, 2, e, z, 40)]])), mats.silver); A(lay(loft([[ring(1.32, 2, e, z - 5, 40), ring(.001, 2, .01, z - 5, 40)]])), mats.dark); A(cube(-3.2, 3.2, -.35, .35, z - 5, z - .9), mats.dark); A(lay(loft([[ring(.001, 2, .01, z - 7.3, 40), ring(1.6, 2, e, z - 7.3, 40)]])), mats.silver); for (let i = 0; i < 8; i++) A(cube(-9.3 + i * 2.54, -8.1 + i * 2.54, b - .05, b + 1.66, z - c.bl + 1.6, z - c.bl + 2.8), mats.gold); for (const q of [-1, 1]) { const r = cyl(1.9, b + 1.6, b + 2.9, 28); r.translate(q * (w + 1.2), 0, z - c.bl / 2); A(r, mats.brass); } } }
+    const dome = r => { const p = []; for (let i = 0; i <= 8; i++) { const t = i / 8 * Math.PI / 2; p.push(ring(Math.max(.001, r * Math.cos(t)), 2, 0, -c.D - CS.pad * Math.sin(t), 32)); } return loft([p.reverse()]); }; for (const [x, y] of c.pads) at(x, y, dome(5), mats.rubber); g.userData.flat = c.flat.map(([x, y]) => at(x, y, dome(5), mats.rubber));
+  }
+  // 調整腳：跟著角度伸縮，底座永遠平貼桌面
+  function legParts(m, deg) {
+    const c = m.cas, f = c.flip, g = new T3.Group(); if (!c.ears.length || deg < minTilt(c)) return null; const a = deg * Math.PI / 180, L = legsOf(c, deg);
+    c.ears.forEach((e, i) => { const { p, bolt } = L[i], E = new T3.Group(), add = (geom, mat) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; E.add(q); return q; }; E.position.set(f ? c.W - e.x : e.x, 0, e.y); g.add(E); const y0 = -c.D - p + CS.foot, y1 = y0 + bolt, th = [], n = Math.round(bolt); for (let k = 0; k <= n * 2; k++) th.push(ring(k % 2 ? 2.95 : 2.55, 2, 0, y0 + bolt * k / n / 2, 24)); th.reverse(); add(loft([[ring(.001, 2, 0, y1, 24), ring(2.55, 2, 0, y1, 24)], th]), mats.brass);
+      const zt = -(c.D - CS.ear); add(facet(cyl(5.77, zt, zt + 5, 6)), mats.brass); add(facet(cyl(5.77, -c.D + .4, -c.D + 5.4, 6)), mats.brass); add(facet(cyl(5.2, y0, y0 + 3, 6)), mats.silver);
+      const F = new T3.Group(); F.position.set(0, -c.D - p, 0); F.rotation.z = f ? a : -a; E.add(F); const b = q => { q.castShadow = q.receiveShadow = true; F.add(q); }; b(new T3.Mesh(cyl(9.6, 0, 2.6, 40), mats.rubber)); b(new T3.Mesh(cyl(9, 2.6, 5, 40, 7), mats.dark)); b(new T3.Mesh(cyl(7, 5, CS.foot, 32, 4), mats.dark)); }); return g;
   }
   const blob = d => { const r = Math.max(1.05, d / 2 + .45), p = []; for (let i = 0; i <= 8; i++) { const t = -Math.PI / 2 + Math.PI * i / 8; p.push(ring(Math.max(.001, r * Math.cos(t)), 2, 0, -(d * .5 + .18) * Math.sin(t) * 1, 20)); } return loft([p.reverse()]); };
   const knurl = (r, y0, y1) => { const N = 120, f = (y, k = 1) => Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N, q = (r - (i % 2 ? .28 : 0)) * k; return [q * Math.cos(t), y, q * Math.sin(t)]; }), g = loft([[f(y0, .01), f(y0)], [f(y0), f(y1 - .5)], [f(y1 - .5), f(y1, 1 - .5 / r)], [f(y1, 1 - .5 / r), f(y1, .01)]]); return g; };
 
   function show(ms, o) {
     if (!R) { init(o.canvas); if (ms.length > 1) look.az = -.26; } const key = o.key; if (built !== key) {
-      if (world) { scene.remove(world); world.traverse(q => { if (q.geometry && ![...capG.values()].includes(q.geometry)) q.geometry.dispose(); }); } world = new T3.Group(); caps = []; let x = 0, h = 0; const gap = 24;
-      ms.forEach((m, i) => { const g = part(m, o.hw, o.dw); g.position.set(x, 0, 0); x += m.W + (i < ms.length - 1 ? gap : 0); h = Math.max(h, m.H); world.add(g); }); world.position.set(-x / 2, 0, -h / 2); scene.add(world); size = [x, h]; built = key;
-      floor.position.y = -TALL; const { key: L, under: K } = scene.userData, s = Math.max(x, h) * .62 + 20; L.position.set(-s * .7, s * 1.5, -s * .55); K.position.set(s * .5, -s * 1.4, s * .4); Object.assign(L.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: s * 4 }); L.shadow.camera.updateProjectionMatrix();
+      if (world) { scene.remove(world); world.traverse(q => { if (q.geometry && ![...capG.values()].includes(q.geometry)) q.geometry.dispose(); }); } world = new T3.Group(); caps = []; halves = []; let x = 0, h = 0; const cs = ms[0].cas, gap = cs && cs.ears.length ? 54 : cs ? 30 : 24;
+      ms.forEach((m, i) => { const g = part(m, o.hw, o.dw), t = new T3.Group(); t.position.set(x, 0, 0); t.add(g); halves.push({ m, g, t }); x += m.W + (i < ms.length - 1 ? gap : 0); h = Math.max(h, m.H); world.add(t); }); world.position.set(-x / 2, 0, -h / 2); scene.add(world); size = [x + (cs ? 8 : 0), h + (cs ? 14 : 0)]; built = key; const { key: L, under: K } = scene.userData, s = Math.max(x, h) * .62 + 20; L.position.set(-s * .7, s * 1.5, -s * .55); K.position.set(s * .5, -s * 1.4, s * .4); Object.assign(L.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: s * 4 }); L.shadow.camera.updateProjectionMatrix();
     }
-    const [cc, cr] = CAPC[o.cap] || CAPC.black, [pc, pr] = PLC[o.plate] || PLC.black; mats.cap.color.set(cc); mats.cap.roughness = cr; mats.plate.color.set(pc); mats.plate.roughness = pr; for (const c of caps) c.visible = !o.bare; draw();
+    // 墊高角度與要看的零件：不用重建模型
+    { const c0 = ms[0].cas, one = o.only || 'all', seeC = c0 && one !== 'nocase', D = seeC ? c0.D + CS.pad : TALL, deg = seeC ? o.tilt || 0 : 0; lo = -D; hi = 9; floor.position.y = lo;
+      for (const q of halves) { const { m, g, t } = q, c = m.cas, u = g.userData; if (q.leg) { g.remove(q.leg); q.leg.traverse(z => z.geometry && z.geometry.dispose()); q.leg = null; } for (const z of u.plate) z.visible = !(c && one === 'case'); if (u.kase) u.kase.visible = seeC; q.x0 ??= t.position.x; g.position.set(0, 0, 0); t.rotation.z = 0; t.position.set(q.x0, 0, 0);
+        const up = seeC && c.ears.length && deg >= minTilt(c); if (u.flat) for (const z of u.flat) z.visible = !up; if (!up) continue; if (q.leg = legParts(m, deg)) g.add(q.leg);
+        const a = deg * Math.PI / 180 * (c.flip ? -1 : 1), x = c.flip ? m.W - c.pads[0][0] : c.pads[0][0]; g.position.set(-x, D, 0); t.position.set(q.x0 + x, -D, 0); t.rotation.z = a; hi = Math.max(hi, 9 + Math.sin(Math.abs(a)) * (m.W + 14)); }
+    }
+    const [cc, cr] = CAPC[o.cap] || CAPC.black, [pc, pr] = PLC[o.plate] || PLC.black; mats.cap.color.set(cc); mats.cap.roughness = cr; mats.plate.color.set(pc); mats.plate.roughness = pr; for (const c of caps) c.visible = !o.bare && !(o.only === 'case' && ms[0].cas); draw();
   }
   function draw() { dirty = true; if (!raf) raf = requestAnimationFrame(frame); }
   function frame() {
@@ -5988,12 +6242,12 @@ const View3D = (() => {
   function paint(w, h, pr) {
     if (pr) R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h;
     // 依目前角度把整把鍵盤放進畫面
-    const { az, el } = look, dir = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], back = el < 0, up = [-Math.sin(az) * Math.sin(el), Math.cos(el), -Math.cos(az) * Math.sin(el)], rt = [Math.cos(az), 0, -Math.sin(az)], tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect; let D = 0;
-    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; for (const x of [-1, 1]) for (const y of [-TALL, 9]) for (const z of [-1, 1]) { const p = [x * size[0] / 2, y, z * size[1] / 2], f = dot(p, dir); D = Math.max(D, f + Math.abs(dot(p, rt)) / th, f + Math.abs(dot(p, up)) / tv); }
-    D = D * 1.07 / look.zoom; const c = [0, 1, 2].map(i => rt[i] * look.px + up[i] * look.py); cam.position.set(c[0] + dir[0] * D, c[1] + dir[1] * D, c[2] + dir[2] * D); cam.up.set(...up); cam.lookAt(c[0], c[1], c[2]); cam.near = Math.max(2, D - 500); cam.far = D + 3000; cam.updateProjectionMatrix();
+    const { az, el } = look, dir = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], back = el < 0, cy = (lo + hi) / 2, up = [-Math.sin(az) * Math.sin(el), Math.cos(el), -Math.cos(az) * Math.sin(el)], rt = [Math.cos(az), 0, -Math.sin(az)], tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect; let D = 0;
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; for (const x of [-1, 1]) for (const y of [lo - cy, hi - cy]) for (const z of [-1, 1]) { const p = [x * size[0] / 2, y, z * size[1] / 2], f = dot(p, dir); D = Math.max(D, f + Math.abs(dot(p, rt)) / th, f + Math.abs(dot(p, up)) / tv); }
+    D = D * 1.07 / look.zoom; const c = [0, 1, 2].map(i => rt[i] * look.px + up[i] * look.py); c[1] += cy; cam.position.set(c[0] + dir[0] * D, c[1] + dir[1] * D, c[2] + dir[2] * D); cam.up.set(...up); cam.lookAt(c[0], c[1], c[2]); cam.near = Math.max(2, D - 500); cam.far = D + 3000; cam.updateProjectionMatrix();
     scene.environmentRotation.y = az; floor.visible = !back; scene.userData.key.visible = true; R.render(scene, cam);
   }
-  const VIEWS = { tilt: { az: -.42, el: .78 }, front: { az: 0, el: 1.5 }, back: { az: Math.PI, el: -1.5 }, low: { az: -.5, el: .3 } };
+  const VIEWS = { tilt: { az: -.42, el: .78 }, front: { az: 0, el: 1.5 }, back: { az: Math.PI, el: -1.5 }, low: { az: 0, el: .1 } };
   const view = (v, two) => { const to = { ...VIEWS[v], zoom: 1, px: 0, py: 0 }; if (v === 'tilt' && two) to.az = -.26; goal = { to, from: { ...look }, t0: performance.now() }; draw(); }, zoom = f => { goal = null; look.zoom = clamp(look.zoom * f, .6, 9); draw(); };
   function bindInput() {
     const pts = new Map(); let hot = false, last = null;
@@ -6008,7 +6262,7 @@ const View3D = (() => {
   }
   // 存圖：2400 像素寬
   async function shot() { const w = cv.clientWidth, h = cv.clientHeight, p = Math.min(2, window.devicePixelRatio || 1); goal = null; paint(w, h, 2400 / w); const b = await new Promise(r => cv.toBlob(r, 'image/png')); R.setPixelRatio(p); paint(w, h); return new Uint8Array(await b.arrayBuffer()); }
-  return { show, view, zoom, shot, look, CAP, get ready() { return !!R; } };
+  return { show, has: k => built === k, view, zoom, shot, look, CAP, get ready() { return !!R; } };
 })();
 </script><script>
 {
@@ -6031,7 +6285,7 @@ const fit = keys => {
   return keys;
 };
 $('preset').innerHTML = '<option value="">自訂</option>' + Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
-let S = { op: '', lay: 0, cat: 'abc', slot: 'tl', wires: {}, keys: [], tab: 1, sel: null, net: -1, nid: 1, set: { snap: '0.25', kerf: '0', sym: '0', view: 'back', round: '2', preset: 'split48', split: '1', board: 'pico', ball: '1', d: '1', dio: 'bank', look: 'two', cur: '0', plate: '1', make: 'print', form: 'fit', holes: 'grid', hw: '14', dw: '0.7', bed: '220', capc: 'black', platec: 'black' }, mcu: [{ side: 'right', pos: 0, usb: 'up' }, { side: 'left', pos: 0, usb: 'up' }] }, undo = [], redo = [], M = null, MS = [], CK = null, drag = null, note = '', note2 = '', nsel = -1, Z = { k: 1, x: 0, y: 0 }, FA = [], PL = [null, null], OFF = [0, 0];
+let S = { op: '', lay: 0, cat: 'abc', slot: 'tl', wires: {}, keys: [], tab: 1, sel: null, net: -1, nid: 1, set: { snap: '0.25', kerf: '0', sym: '0', view: 'back', round: '2', preset: 'split48', split: '1', board: 'pico', ball: '1', d: '1', dio: 'bank', look: 'two', cur: '0', plate: '1', make: 'print', form: 'fit', holes: 'grid', hw: '14', dw: '0.7', bed: '220', capc: 'black', platec: 'black', bcase: '1', lnk: 'gx', lnkat: 'back', tilt: '10', cbw: String(CB.w), cbl: String(CB.l), show3: 'all' }, mcu: [{ side: 'right', pos: 0, usb: 'up' }, { side: 'left', pos: 0, usb: 'up' }] }, undo = [], redo = [], M = null, MS = [], CK = null, drag = null, note = '', note2 = '', nsel = -1, Z = { k: 1, x: 0, y: 0 }, FA = [], PL = [null, null], OFF = [0, 0];
 const load = p => {
   const c = PRESETS[p][2]; S.keys = fit(PRESETS[p][1]().map(k => ({ ...k, h: k.h || 0, id: S.nid++ }))); S.sel = null; S.lay = 0; S.net = -1; S.wires = {};
   Object.assign(S.set, { split: c.split ? '1' : '0', board: c.board, ball: c.ball === false ? '0' : '1', dio: c.dio || 'bank', cur: '0' });
@@ -6088,12 +6342,13 @@ const push = () => { undo.push(snap()); if (undo.length > 100) undo.shift(); red
 const keep = () => { try { localStorage.setItem('hw-kb-2', JSON.stringify(S)); } catch (e) {} };
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 
+const clampN = (v, a, b, d) => Math.max(a, Math.min(b, num(v) ?? d));
 // quick：拖曳途中不做走線檢查；quick 為 1 時連其他走法都不試
 function calc(quick) {
   const k = printing() ? 0 : Math.max(0, Math.min(0.3, num(S.set.kerf) ?? 0)), opt = h => ({ kerf: k, round: +S.set.round, board: S.set.board, d: +S.set.d, dio: S.set.dio, ball: S.set.ball === '1', serial: isSplit(), ...S.mcu[h] });
   const part = h => build(isSplit() ? halfOf(h) : S.keys, opt(h), quick);
   MS = !isSplit() ? [part(0)] : sym() && halfOf(0).length && halfOf(1).length ? buildPair(halfOf(0), halfOf(1), opt(0), opt(1), quick) : [part(0), part(1)]; M = MS[cur()]; if (!quick) MS.forEach((m, i) => { if (!m.errors.length) applyWires(m, S.wires, i); });
-  fitForm(MS, { fit: S.set.form !== 'rect', bio: printing() && S.set.holes === 'bone', draft: !!quick });
+  fitForm(MS, { fit: S.set.form !== 'rect', bio: printing() && S.set.holes === 'bone', draft: !!quick }); planCase(MS, { on: !quick && printing() && S.set.bcase === '1', link: S.set.lnk, side: S.set.lnkat, bw: clampN(S.set.cbw, 12, 26, CB.w), bl: clampN(S.set.cbl, 8, 24, CB.l) });
   CK = quick || M.errors.length ? null : check(M);
   for (const i of [0, 1]) { // 每塊定位板在排列座標（u）裡的位置
     const m = MS[i], ks = S.keys.filter(q => !isSplit() || q.h === i);
@@ -6162,7 +6417,7 @@ function printSvg(m, c) {
 }
 const printing = () => S.set.make === 'print', half = i => isSplit() ? ['左半', '右半'][i] : '定位板';
 // 列印前就能看出來的問題
-const printWarn = () => { const w = MS.map((m, i) => { if (m.errors.length) return []; const p = shapeOf(m), b = +S.set.bed, o = []; if (!fitsBed(m.W, m.H, b)) o.push(`${m.W.toFixed(0)} × ${m.H.toFixed(0)} mm 放不進 ${b} × ${b} mm 的平台（斜放也不行）。把主控或二極體排移近按鍵，或在「其他設定」換大一點的平台。`); if (p.usb && p.usb.hit) o.push(`USB 插頭前方有${p.usb.hit === 'key' ? '按鍵' : '走線'}，線插不進去。點「主控」按「轉 90°」，或把主控移到板邊。`); return o; }); return w.length > 1 && w[0].join() === w[1].join() ? w[0].map(t => '左右兩塊：' + t) : w.flatMap((o, i) => o.map(t => (w.length > 1 ? half(i) + '：' : '') + t)); };
+const printWarn = () => { const w = MS.map((m, i) => { if (m.errors.length) return []; const p = shapeOf(m), b = +S.set.bed, o = []; if (!fitsBed(m.W, m.H, b)) o.push(`${m.W.toFixed(0)} × ${m.H.toFixed(0)} mm 放不進 ${b} × ${b} mm 的平台（斜放也不行）。把主控或二極體排移近按鍵，或在「其他設定」換大一點的平台。`); if (p.usb && p.usb.hit) o.push(`USB 插頭前方有${p.usb.hit === 'key' ? '按鍵' : '走線'}，線插不進去。點「主控」按「轉 90°」，或把主控移到板邊。`); if (m.cas) { const [cw, ch] = caseBox(m.cas); if (!fitsBed(cw, ch, b)) o.push(`底殼 ${cw.toFixed(0)} × ${ch.toFixed(0)} mm 放不進 ${b} × ${b} mm 的平台。`); o.push(...m.cas.notes); if (m.cas.out > 12) o.push('有按鍵落在四支腳的範圍外，用力按會翹起來。'); } return o; }); return w.length > 1 && w[0].join() === w[1].join() ? w[0].map(t => '左右兩塊：' + t) : w.flatMap((o, i) => o.map(t => (w.length > 1 ? half(i) + '：' : '') + t)); };
 const V = { plate: 'var(--plate)', cap: 'var(--cap)', line: 'var(--line)', ink: 'var(--ink)', mut: 'var(--mut)', row: 'var(--row)', col: 'var(--col)', hole: 'var(--bg)', use: 'var(--bad)', tin: 'var(--cap)', key: 'var(--key)', enc: 'var(--enc)', dio: 'var(--dio)', sw: .4 };
 const F = { plate: '#fff', cap: '#fff', line: '#999', ink: '#111', mut: '#777', row: '#b34d12', col: '#1257a6', hole: 'none', use: '#b00020', tin: '#fff', key: '#7a5a10', enc: '#8a2b7a', dio: '#e08a2e', sw: .1 };
 const skin = c => S.set.look === 'cu' ? { ...c, col: c.row, key: c.row, enc: c.row } : c;
@@ -6300,7 +6555,7 @@ function draw() {
   for (const e of document.querySelectorAll('[data-p]')) e.hidden = !e.dataset.p.includes(S.tab);
   for (const e of document.querySelectorAll('[data-m]')) e.hidden = S.tab !== 2 || e.dataset.m !== S.set.make;
   if (S.tab === 2 && !printing()) $('holes').parentElement.hidden = true; // 雷射切割的板子不鏤空
-  if (S.op === 'wire' && S.tab !== 3) S.op = '';
+  if (S.op === 'wire' && S.tab !== 3 || S.op === 'case' && (S.tab % 2 || !printing())) S.op = '';
   for (const e of document.querySelectorAll('[data-q]')) e.hidden = !e.dataset.q.split(' ').includes(S.op);
   for (const e of document.querySelectorAll('[data-o]')) e.setAttribute('aria-expanded', e.dataset.o === S.op);
   for (const e of document.querySelectorAll('[data-t]')) e.setAttribute('aria-selected', +e.dataset.t === S.tab);
@@ -6310,7 +6565,7 @@ function draw() {
   $('mgxl').textContent = top ? '左右（mm，0 置中）' : '離按鍵（mm）'; $('mgyl').textContent = top ? '離按鍵（mm）' : '上下（mm）'; ['t', 'c', 'b'].forEach((v, i) => { $('mal').options[i + 2].textContent = (top ? ['齊按鍵左緣', '左右置中', '齊按鍵右緣'] : ['齊按鍵上緣', '上下置中', '齊按鍵下緣'])[i]; });
   if (M && !M.errors.length) { type('mgx', r3(M.mcu.gx)); type('mgy', r3(M.mcu.gy)); $('mal').value = mc.gx == null && mc.gy == null ? '0' : Object.entries(aligns(M)).find(([, v]) => Math.abs(v - (top ? M.mcu.gx : M.mcu.gy)) < .02)?.[0] || ''; }
   $('bankbar').hidden = S.set.dio !== 'bank'; $('bs').value = mc.bs || 'auto'; if (M?.box) { type('bgx', r3(M.box.gx)); type('by', r3(M.box.by)); } $('bgxl').textContent = '離按鍵（mm）'; $('byl').textContent = M?.vert ? '左右（mm，0 置中）' : '上下（mm）'; $('b0').disabled = !((mc.bs && mc.bs !== 'auto') || mc.bx || mc.by || mc.bgx != null); showBest();
-  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
+  caseInfo(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
   $('desk').classList.toggle('one', S.tab === 1); const st = $('stage'), ov = overlaps(S.keys), bad = new Set(ov.flat().map(k => k.id)), msg = $('msg'); msg.className = ''; st.toggleAttribute('hidden', S.tab === 4); $('c3').hidden = S.tab !== 4; if (S.tab === 4) return draw3(msg);
   if (S.tab === 1) {
     const shown = S.set.plate === '1';
@@ -6358,7 +6613,7 @@ function draw() {
     msg.textContent = `${label() || '定位板'} ${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm${printing() ? `，鏤空 ${(shapeOf(M).open * 100).toFixed(0)}%` : ''}。${isSplit() ? '左右' : ''}銅線共 ${copper(MS).toFixed(1)} m。主控${M.box ? '和二極體排' : ''}可以直接拖曳。`;
     const u = M.mcu; st.innerHTML += `<rect data-mcu="1" style="cursor:move" x="${r3(u.x)}" y="${r3(u.y)}" width="${u.w}" height="${u.h}" rx="1" fill="var(--sel)" fill-opacity=".5" stroke="var(--row)" stroke-width=".5" stroke-dasharray="2 1"/><text x="${r3(u.x + u.w / 2)}" y="${r3(u.y + u.h / 2)}" font-size="3.4" text-anchor="middle" fill="var(--ink)">主控</text>` + bankHit(false); hold(); guides();
     if (printing()) { const w = printWarn(); if (w.length) { msg.className = 'bad'; msg.textContent = w.join(' '); } }
-    $('dim').innerHTML = [['外框', `${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm`], ['軸孔', `${M.keys.length} 個，${printing() ? (+S.set.hw).toFixed(1) + ' × ' + (+S.set.hw).toFixed(1) : '14 × 14'} mm`], ...(printing() ? [['厚度', `板 ${THICK} mm，軸孔四周 ${LIP} mm`], ['支撐柱', `${shapeOf(M).posts.length} 根，柱底離正面 ${TALL} mm`], ...(clipped() ? [['二極體窗口', `寬 ${2 * DI.slot} mm，玻璃低於板面 1.7 mm，夾槽寬 ${(+S.set.dw).toFixed(1)} mm`]] : []), ['鏤空', `${(shapeOf(M).open * 100).toFixed(0)}%（不含軸孔）`], S.set.holes === 'bone' ? ['骨架', `外框寬 ${RIM} mm，洞和洞之間最窄 ${PM.strut} mm`] : ['肋條', `外框寬 ${RIM} mm，肋條寬 ${RIB} mm`], ['用料', `實心 ${shapeOf(M).cm3.toFixed(0)} cm³`]] : []), ...(M.encs.length ? [['旋鈕孔', `${M.encs.length} 個，直徑 ${printing() ? (7.4 + +S.set.hw - 14).toFixed(1) : 7.2} mm`]] : []), ...(sb ? [['2u 以上的鍵', `${sb} 顆，沒有衛星軸，只靠一顆軸`]] : []), ['螺絲孔', '直徑 2.2 mm'], ['1u 間距', '19.05 mm']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('');
+    $('dim').innerHTML = [['外框', `${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm`], ['軸孔', `${M.keys.length} 個，${printing() ? (+S.set.hw).toFixed(1) + ' × ' + (+S.set.hw).toFixed(1) : '14 × 14'} mm`], ...(printing() ? [['厚度', `板 ${THICK} mm，軸孔四周 ${LIP} mm`], ['支撐柱', `${shapeOf(M).posts.length} 根，柱底離正面 ${TALL} mm`], ...(clipped() ? [['二極體窗口', `寬 ${2 * DI.slot} mm，玻璃低於板面 1.7 mm，夾槽寬 ${(+S.set.dw).toFixed(1)} mm`]] : []), ['鏤空', `${(shapeOf(M).open * 100).toFixed(0)}%（不含軸孔）`], ...(M.cas ? [['底殼', `高 ${M.cas.D.toFixed(1)} mm（不含腳），${caseBox(M.cas).map(v => v.toFixed(0)).join(' × ')} mm`]] : []), S.set.holes === 'bone' ? ['骨架', `外框寬 ${RIM} mm，洞和洞之間最窄 ${PM.strut} mm`] : ['肋條', `外框寬 ${RIM} mm，肋條寬 ${RIB} mm`], ['用料', `實心 ${shapeOf(M).cm3.toFixed(0)} cm³`]] : []), ...(M.encs.length ? [['旋鈕孔', `${M.encs.length} 個，直徑 ${printing() ? (7.4 + +S.set.hw - 14).toFixed(1) : 7.2} mm`]] : []), ...(sb ? [['2u 以上的鍵', `${sb} 顆，沒有衛星軸，只靠一顆軸`]] : []), ['螺絲孔', '直徑 2.2 mm'], ['1u 間距', '19.05 mm']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('');
   } else {
     const only = S.net >= 0 ? S.net : null, far = !!M.vert; // 單鍵線接的是離板上緣較遠的那支軸腳
     st.innerHTML = wireSvg(M, S.set.view === 'back', only, { ...skin(V), win: printing() ? f => winSvg(shapeOf(M), V, f) + (S.set.view === 'back' ? postSvg(shapeOf(M), V, f, .3, '') : '') : null }) + bankHit(S.set.view === 'back');
@@ -6380,7 +6635,7 @@ function draw() {
     $('sdir').textContent = M.mir ? '右上角' : '左上角'; $('slogo').textContent = M.mir ? '上' : '左'; $('sdirh').textContent = isSplit() ? label() + '的' : ''; { const a = M.vert ? '欄線' : '列線', b = M.vert ? '列線' : '欄線'; for (const e of document.querySelectorAll('.chain')) e.textContent = a; for (const e of document.querySelectorAll('.cross')) e.textContent = b; $('kinds').innerHTML = `<span class="k">單鍵線</span>由軸腳接到二極體（只在集中排列時有），<span class="${M.vert ? 'c' : 'r'}">${a}</span>串起二極體色帶端，<span class="${M.vert ? 'r' : 'c'}">${b}</span>接另一支軸腳，<span class="e">旋鈕線</span>每顆旋鈕 4 條。點一列可單獨顯示。圖上打紅叉的是要剪掉的第三支腳。`; }
     $('sbank').hidden = !M.bank; $('skey').hidden = M.bank; $('slast').start = M.bank ? 8 : 7;
     $('link').hidden = !isSplit(); $('senc').hidden = !M.encs.length;
-    $('linkt').textContent = '用 3 條線，左右同腳號相接：第 39 腳 VSYS（供電）、第 38 腳 GND、第 1 腳 GP0（圖上標「連線」，傳資料）。不要用第 36 腳 3V3 互接。同時只插一邊的 USB；插拔這條線之前，先拔 USB。';
+    $('linkt').textContent = '用 3 條線，左右同腳號相接：第 39 腳 VSYS（供電）、第 38 腳 GND、第 1 腳 GP0（圖上標「連線」，傳資料）。' + (M.cas?.link ? `底殼接口是${M.cas.kind === 'gx' ? '' : ' '}${LINKS[M.cas.kind].name}：` + LINKW[M.cas.kind].map(([p, , q]) => `第 ${p} 腳接 ${q}`).join('，') + '。' + linkText(M.cas) : '') + '不要用第 36 腳 3V3 互接。同時只插一邊的 USB；插拔這條線之前，先拔 USB。';
     const two = combo(MS).map(k => `「${esc(lab(codeOf(k)) || '沒有鍵名的鍵')}」`), empty = S.keys.filter(k => !isEnc(k) && codeOf(k) === NO).length, cmd = f => `<code>make handwired/custom_kb:vial${f ? ' EXTRAFLAGS=-DINIT_EE_HANDS_' + f : ''}</code>`;
     $('flash').innerHTML = ['先把走線定案。鍵數、接腳、旋鈕有改，才要重新編譯；只改鍵位不用。', 'Windows 安裝 QMK MSYS，打開後執行 <code>git clone --depth 1 -b vial https://github.com/vial-kb/vial-qmk.git</code>，再執行 <code>cd vial-qmk && make git-submodule</code>。',
       '存韌體資料包，解壓縮到 vial-qmk 資料夾，讓裡面的 keyboards 資料夾合併進去。', isSplit() ? `先做左半：執行 ${cmd('LEFT')}，完成後按住左半 Pico 的 BOOTSEL 再插 USB，把 vial-qmk 資料夾裡的 handwired_custom_kb_vial.uf2 拖進跳出的磁碟。右半改執行 ${cmd('RIGHT')}，同樣做一次。兩個檔同名，做完一半再做另一半。` : `執行 ${cmd('')}，完成後按住 Pico 的 BOOTSEL 再插 USB，把 vial-qmk 資料夾裡的 handwired_custom_kb_vial.uf2 拖進跳出的磁碟。`,
@@ -6390,13 +6645,22 @@ function draw() {
   }
 }
 // 3D 預覽：兩半一起畫。鍵位、擺法、手動走線有變才重建模型
-let bare = false;
+let bare = false, t3d = 0;
 function draw3(msg) {
   const er = ovl() || MS.flatMap((m, i) => m.errors.length ? [(isSplit() ? half(i) + '：' : '') + m.errors.join(' ')] : []).join(' '); $('symn').hidden = true; $('bare').setAttribute('aria-pressed', bare); $('c3').hidden = !!er; $('s7').disabled = !!er;
   if (er) { msg.className = 'bad'; msg.textContent = er; return; }
-  const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, ...set } = S.set;
-  try { View3D.show(MS, { canvas: $('c3'), hw: +S.set.hw, dw: +S.set.dw, cap: capc, plate: platec, bare, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set]) }); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
-  catch (e) { $('c3').hidden = true; $('s7').disabled = true; msg.className = 'bad'; msg.textContent = '這個瀏覽器開不了 3D 畫面（需要 WebGL）。請換用電腦版 Chrome 或 Edge。'; }
+  const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, tilt, show3, ...set } = S.set;
+  const o3 = { canvas: $('c3'), hw: +S.set.hw, dw: +S.set.dw, cap: capc, plate: platec, bare, tilt: +tilt, only: show3, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set]) }, go = () => { try { View3D.show(MS, o3); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
+  catch (e) { $('c3').hidden = true; $('s7').disabled = true; msg.className = 'bad'; msg.textContent = '這個瀏覽器開不了 3D 畫面（需要 WebGL）。請換用電腦版 Chrome 或 Edge。'; } };
+  clearTimeout(t3d); if (View3D.has(o3.key)) go(); else { msg.textContent = '正在建立 3D 模型，需要幾秒。'; t3d = setTimeout(() => { if (S.tab === 4) go(); }, 40); }
+}
+// 底殼面板的說明
+function caseInfo() {
+  const c = M && !M.errors.length && M.cas, one = !isSplit(); $('casebar').hidden = S.set.bcase !== '1'; for (const e of document.querySelectorAll('.cs2')) e.hidden = one; for (const e of document.querySelectorAll('.csc')) e.hidden = one || S.set.lnk !== 'usbc'; if (S.op !== 'case') return;
+  if (S.set.bcase !== '1') { $('caset').textContent = '不產生底殼。定位板的支撐柱要立在平面上。'; return; } if (!c) { $('caset').textContent = ''; return; }
+  const deg = +S.set.tilt, lo = Math.max(...MS.filter(m => m.cas).map(m => minTilt(m.cas))), up = c.ears.length && deg >= lo, L = up ? MS.flatMap(m => legsOf(m.cas, deg)) : [], t = [`底殼高 ${c.D.toFixed(1)} mm（不含腳）。`];
+  if (c.link) t.push(c.kind === 'gx' ? '側壁開 12.2 mm 圓孔，裝 GX12-3 插座。' : '側壁開孔放得下一般 Type-C 插頭。這個孔只連左右兩半，不能插電腦或充電器。');
+  if (one) t.push('底下四個圓槽貼橡膠墊。'); else t.push(up ? `墊高 ${deg}°：用螺桿長 ${Math.max(...L.map(q => q.bolt))} mm 的 M6 調整腳 4 支，後腳伸出 ${L[0].p.toFixed(0)} mm，前腳 ${L[1].p.toFixed(0)} mm。角度可以隨時轉螺桿改，不用重印。` : deg && c.ears.length ? `這個尺寸裝上調整腳後最低 ${Math.ceil(lo)}°，現在以平放顯示。` : '平放：不裝調整腳，底下四個圓槽貼橡膠墊。'); $('caset').textContent = [...t, ...c.notes].join('');
 }
 const ovl = () => overlaps(S.keys).length ? '有按鍵重疊，請先回「1 排列」移開。' : '';
 $('v3').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) View3D.view(b.dataset.v, isSplit()); });
@@ -6560,7 +6824,7 @@ function showBest() {
 $('find').addEventListener('click', findBest);
 $('best').addEventListener('click', e => { const b = e.target.closest('[data-best]'); if (b) place(c => Object.assign(c, asMcu(BEST.rows[b.dataset.best].q))); });
 $('cur').addEventListener('change', () => { S.net = -1; nsel = -1; Z.k = 1; });
-for (const i of ['snap', 'kerf', 'view', 'round', 'board', 'ball', 'd', 'dio', 'look', 'cur', 'plate', 'make', 'form', 'holes', 'hw', 'dw', 'bed', 'capc', 'platec']) $(i).addEventListener('change', e => { S.set[i] = e.target.value; if (i === 'dio' && !isSplit() && e.target.value === 'bank') { const c = S.mcu[0]; if (!c.bs || c.bs === 'auto') c.bs = 'top'; } refresh(); }); // 一體式太寬，集中排列時預設放上方
+for (const i of ['snap', 'kerf', 'view', 'round', 'board', 'ball', 'd', 'dio', 'look', 'cur', 'plate', 'make', 'form', 'holes', 'hw', 'dw', 'bed', 'capc', 'platec', 'bcase', 'lnk', 'lnkat', 'tilt', 'cbw', 'cbl', 'show3']) $(i).addEventListener('change', e => { S.set[i] = e.target.value; if (i === 'dio' && !isSplit() && e.target.value === 'bank') { const c = S.mcu[0]; if (!c.bs || c.bs === 'auto') c.bs = 'top'; } refresh(); }); // 一體式太寬，集中排列時預設放上方
 $('add').addEventListener('click', () => change(() => { const y = S.keys.length ? Math.max(...S.keys.map(k => k.y)) + 1 : 0, k = { x: 0, y: sn(y), w: +$('nw').value, l: '', h: 0, id: S.nid++ }; fit([k]); S.keys.push(k); S.sel = k.id; }));
 // 屬於哪一半，看最近的按鍵。dropHalf 用畫面上的位置判斷，換半時把 X 換算到另一塊板的座標
 const near = (k, px, pos) => { const q = S.keys.filter(t => !isEnc(t) && t !== k); if (!isSplit() || !q.length) return k.h; const d = t => Math.hypot(pos(t) + t.w / 2 - px - k.w / 2, t.y - k.y); return q.reduce((a, b) => d(b) < d(a) ? b : a).h; };
@@ -6609,7 +6873,7 @@ async function save(name, data) {
 }
 const sfx = () => label() ? '-' + label() : '';
 const fw = () => { if (MS.some(m => m.errors.length || !check(m).ok)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的走線不合格，韌體檔已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } save('韌體資料包.zip', zip(pack(MS, 'custom_kb', { board: S.set.board, ball: S.set.ball === '1' }))); };
-$('s0').addEventListener('click', () => { if (MS.some(m => m.errors.length)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的定位板算不出來，已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } save('定位板-3D列印.zip', zip(printPack(MS, +S.set.hw, +S.set.dw))); });
+$('s0').addEventListener('click', async () => { if (MS.some(m => m.errors.length)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的定位板算不出來，已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } const old = $('msg').textContent, cls = $('msg').className; $('s0').disabled = true; $('msg').textContent = '正在產生列印檔，需要幾秒。'; await new Promise(r => setTimeout(r, 40)); try { await save('3D列印檔.zip', await zipSmall(printPack(MS, +S.set.hw, +S.set.dw, +S.set.tilt))); } finally { $('s0').disabled = false; if ($('msg').textContent.startsWith('正在產生')) { $('msg').textContent = old; $('msg').className = cls; } } });
 $('hw').innerHTML = TRY.map((w, i) => `<option value="${w}">${w.toFixed(1)} mm（試片第 ${i + 1} 格）</option>`).join('');
 $('dw').innerHTML = TRYD.map((w, i) => `<option value="${w}">${w.toFixed(1)} mm（二極體試片第 ${i + 1} 格）</option>`).join('');
 $('s1').addEventListener('click', () => M && !M.errors.length && save(`定位板${sfx()}.dxf`, plateDxf(M)));

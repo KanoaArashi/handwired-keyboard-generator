@@ -5,7 +5,7 @@ const View3D = (() => {
   const CAP = { base: 9.02, top: 7.35, rim: 1, h: 5, dish: 0.95, lift: 3.55 };
   const SW3 = { flange: 7.5, flangeH: 0.8, top: 3.1, body: 6.97, depth: 2.2, tip: 5.2, post: 2.4, postTip: 5.5, stem: 3.25, stemTop: 6.4 }; // 凱華 Choc V2 原廠圖
   const CAPC = { black: ['#17171a', .5], white: ['#ecebe7', .52], grey: ['#77797d', .5], cream: ['#dccfb4', .52], navy: ['#1d2b45', .5] }, PLC = { black: ['#1b1b1d', .62], white: ['#e9e8e4', .6], grey: ['#85878a', .6] };
-  let R = null, scene, cam, world, mats, cv, floor, raf = 0, dirty = true, look = { az: -.42, el: .78, zoom: 1, px: 0, py: 0 }, goal = null, size = [200, 100], live = false, box0 = null, caps = [], built = null;
+  let R = null, scene, cam, world, mats, cv, floor, raf = 0, dirty = true, look = { az: -.42, el: .78, zoom: 1, px: 0, py: 0 }, goal = null, size = [200, 100], live = false, box0 = null, caps = [], built = null, halves = [], lo = -TALL, hi = 9;
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sm = t => (t = clamp(t, 0, 1), t * t * (3 - 2 * t));
 
   const geo = (pos, idx) => { const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(new Float32Array(pos), 3)); if (idx) g.setIndex(idx); g.computeVertexNormals(); return g; };
@@ -47,6 +47,7 @@ const View3D = (() => {
   }
   const fromOut = o => { const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(new Float32Array(o.pos), 3)); g.setAttribute('normal', new T3.BufferAttribute(new Float32Array(o.nor), 3)); g.setIndex(o.idx); return g; };
 
+  const facet = g => { const q = g.toNonIndexed(); q.computeVertexNormals(); return q; }; // 六角螺帽要有稜角
   function init(canvas) {
     cv = canvas; R = new T3.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); R.toneMapping = T3.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = T3.PCFShadowMap; R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     scene = new T3.Scene(); scene.background = new T3.Color('#d9d6d1'); cam = new T3.PerspectiveCamera(26, 2, 10, 4000);
@@ -56,7 +57,7 @@ const View3D = (() => {
     const pm = new T3.PMREMGenerator(R); scene.environment = pm.fromScene(room, .035).texture; scene.environmentIntensity = .62; pm.dispose();
     const key = new T3.DirectionalLight('#fff6ea', 2.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0006; key.shadow.normalBias = .12; key.shadow.radius = 5; scene.add(key, key.target); const under = new T3.DirectionalLight('#eef3ff', 1.1); scene.add(under, under.target); scene.userData = { key, under };
     const std = (color, roughness, metalness = 0, more) => new T3.MeshStandardMaterial({ color, roughness, metalness, ...more });
-    mats = { cap: std('#17171a', .5), plate: std('#1b1b1d', .62, 0, { side: T3.DoubleSide }), sw: std('#222327', .45), swt: std('#34363b', .35), stem: std('#6b3b22', .5), pin: std('#d9b36a', .28, 1), wire: std('#c8683a', .24, 1), tin: std('#c9ccd1', .3, 1), slug: std('#cf4a22', .38, .25), glass: new T3.MeshPhysicalMaterial({ color: '#f1e6da', roughness: .04, transparent: true, opacity: .36, clearcoat: 1, clearcoatRoughness: .03, depthWrite: false }), band: std('#1d1110', .3), pcb: std('#0f6b46', .45), chip: std('#18191b', .5), gold: std('#d8b15c', .3, 1), silver: std('#c4c7cb', .32, 1), knob: std('#b9bcc1', .34, 1), white: std('#eceae4', .5), dark: std('#1a1a1a', .5) };
+    mats = { cap: std('#17171a', .5), plate: std('#1b1b1d', .62, 0, { side: T3.DoubleSide }), sw: std('#222327', .45), swt: std('#34363b', .35), stem: std('#6b3b22', .5), pin: std('#d9b36a', .28, 1), wire: std('#c8683a', .24, 1), tin: std('#c9ccd1', .3, 1), slug: std('#cf4a22', .38, .25), glass: new T3.MeshPhysicalMaterial({ color: '#f1e6da', roughness: .04, transparent: true, opacity: .36, clearcoat: 1, clearcoatRoughness: .03, depthWrite: false }), band: std('#1d1110', .3), pcb: std('#0f6b46', .45), chip: std('#18191b', .5), gold: std('#d8b15c', .3, 1), silver: std('#c4c7cb', .32, 1), knob: std('#b9bcc1', .34, 1), brass: std('#d3a24c', .3, 1), rubber: std('#26272a', .85), white: std('#eceae4', .5), dark: std('#1a1a1a', .5) };
     floor = new T3.Mesh(new T3.PlaneGeometry(4000, 4000), std('#d9d6d1', .95)); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.material.envMapIntensity = .9; scene.add(floor);
     bindInput();
   }
@@ -64,7 +65,7 @@ const View3D = (() => {
   function part(m, hw, dw) {
     const g = new T3.Group(), T = THICK, d = m.d, mesh = (geom, mat, cast = true) => { const q = new T3.Mesh(geom, mat); q.castShadow = cast; q.receiveShadow = true; g.add(q); return q; };
     const many = (geom, mat, at) => { if (!at.length) return null; const q = new T3.InstancedMesh(geom, mat, at.length), M = new T3.Matrix4(), rot = new T3.Matrix4(); at.forEach((p, i) => { M.makeTranslation(p[0], p[1], p[2]); if (p[3]) M.multiply(rot.makeRotationY(p[3])); q.setMatrixAt(i, M); }); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
-    const shape = plateShape(m, hw, undefined, dw); mesh(crease(platePrism(shape), p => [m.W - p[0], -p[2], m.H - p[1]]), mats.plate);
+    const shape = plateShape(m, hw, undefined, dw), K0 = m.cas; g.userData.plate = []; if (K0) caseParts(m, shape, g); const n0 = g.children.length; mesh(crease(platePrism(shape), p => [m.W - p[0], -p[2], m.H - p[1]]), mats.plate);
     // 鍵帽與矮軸
     const by = new Map(); for (const k of m.keys) { if (!by.has(k.w)) by.set(k.w, []); by.get(k.w).push([k.X, CAP.lift, k.Y]); }
     for (const [w, at] of by) caps.push(many(capGeo(w), mats.cap, at));
@@ -97,18 +98,42 @@ const View3D = (() => {
     for (const k of m.encs) { const r = knobR(k), K = new T3.Group(); K.position.set(k.X, 0, k.Y); g.add(K); const a = (geom, mat) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; K.add(q); };
       a(cube(-6, 6, -8.2, -LIP, -6, 6), mats.silver); a(cyl(3.5, -LIP, 4, 24), mats.gold); a(cyl(5.5, 0, 2, 6), mats.gold); const kn = []; for (let i = 0; i < 180; i++) kn.push(0); a(knurl(r, 3, 13.5), mats.knob); a(cyl(r - .9, 13.5, 13.9, 48, r - 1.2), mats.knob); a(cube(-.35, .35, 13.86, 13.96, -r + 1.6, -r * .45), mats.dark); }
     { const e = m.joints.filter(j => j.net[0] === 'E' && !j.mcu && m.encs.some(k => Math.hypot(j.x - k.X, j.y - k.Y) < 9)).map(j => [j.x, 0, j.y]); many(cyl(d / 2, -8.9, -T - d / 2, 12), mats.wire, e); many(cube(-.45, .45, -9.6, -7.6, -.2, .2), mats.silver, e.map(p => [p[0] + d / 2 + .3, 0, p[2]])); } // 旋鈕接腳在本體後方，線尾往後彎過去
-    return g;
+    g.userData.plate = g.children.slice(n0); return g;
+  }
+  // 底殼、接口、螺絲、軟墊。底殼用左半的方向計算，右半鏡射
+  function caseParts(m, shape, g) {
+    const c = m.cas, f = c.flip, X = x => f ? c.W - x : x, s = kaseOf(m, shape), G = new T3.Group(), add = (geom, mat, to = G) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; to.add(q); return q; }; g.add(G); g.userData.kase = G;
+    add(crease(f ? s.tri.map(t => [...t].reverse()) : s.tri, p => [X(p[0]), -p[2], p[1]]), mats.plate);
+    const at = (x, y, geom, mat) => { const q = add(geom, mat); q.position.set(X(x), 0, y); return q; };
+    for (const q of c.screws) { at(q.x, q.y, cyl(1.9, 0, 1.3, 28, 1.7), mats.brass); at(q.x, q.y, cyl(.75, 1.2, 1.34, 6), mats.dark); at(q.x, q.y, cyl(1, -c.bolt, 0, 16), mats.brass); at(q.x, q.y, facet(cyl(2.3, -c.zn - 1.6, -c.zn, 6)), mats.brass); }
+    if (c.link) { const K = c.link, L = new T3.Group(), A = (geom, mat) => add(geom, mat, L), n = [f ? -K.n[0] : K.n[0], K.n[1]]; L.position.set(X(K.x), -c.zc, K.y); L.rotation.y = Math.atan2(n[0], n[1]); G.add(L); const lay = q => q.rotateX(Math.PI / 2); // 局部座標：+Z 朝外
+      if (c.kind === 'gx') { A(lay(cyl(8, 0, 2, 40)), mats.silver); const th = []; for (let i = 0; i <= 10; i++) th.push(ring(i % 2 ? 5.95 : 5.55, 2, 0, 2 + i * .5, 40)); A(lay(loft([th])), mats.silver); A(lay(loft([[ring(5.55, 2, 0, 7, 40), ring(4.7, 2, 0, 7, 40)], [ring(4.7, 2, 0, 7, 40), ring(4.7, 2, 0, 3, 40)], [ring(4.7, 2, 0, 3, 40), ring(.001, 2, 0, 3, 40)]])), mats.dark);
+        A(facet(lay(cyl(8.66, -CS.wall - 2.6, -CS.wall, 6))), mats.silver); A(lay(cyl(5.9, -CS.wall - 5, 0, 32)), mats.silver); A(lay(cyl(5.2, -CS.wall - 8, -CS.wall - 5, 32)), mats.dark); for (let i = 0; i < 3; i++) { const t = i * 2 * Math.PI / 3 + Math.PI / 2, q = lay(cyl(.55, 3, 6.4, 12)), r = lay(cyl(.9, -CS.wall - 12, -CS.wall - 8, 12)); q.translate(2.5 * Math.cos(t), 2.5 * Math.sin(t), 0); r.translate(2.5 * Math.cos(t), 2.5 * Math.sin(t), 0); A(q, mats.gold); A(r, mats.gold); } }
+      else { const z = -CS.wall, w = c.bw / 2, b = -3.2; A(cube(-w, w, b, b + 1.6, z - c.bl, z), mats.pcb); const e = 4.47 - 1.6, sh = (r, ext, a, d) => lay(loft([[ring(r, 2, ext, a, 40), ring(r, 2, ext, d, 40)]])); A(sh(1.6, e, z - 7.3, z), mats.silver); A(sh(1.32, e, z - 5, z), mats.silver); A(lay(loft([[ring(1.6, 2, e, z, 40), ring(1.32, 2, e, z, 40)]])), mats.silver); A(lay(loft([[ring(1.32, 2, e, z - 5, 40), ring(.001, 2, .01, z - 5, 40)]])), mats.dark); A(cube(-3.2, 3.2, -.35, .35, z - 5, z - .9), mats.dark); A(lay(loft([[ring(.001, 2, .01, z - 7.3, 40), ring(1.6, 2, e, z - 7.3, 40)]])), mats.silver); for (let i = 0; i < 8; i++) A(cube(-9.3 + i * 2.54, -8.1 + i * 2.54, b - .05, b + 1.66, z - c.bl + 1.6, z - c.bl + 2.8), mats.gold); for (const q of [-1, 1]) { const r = cyl(1.9, b + 1.6, b + 2.9, 28); r.translate(q * (w + 1.2), 0, z - c.bl / 2); A(r, mats.brass); } } }
+    const dome = r => { const p = []; for (let i = 0; i <= 8; i++) { const t = i / 8 * Math.PI / 2; p.push(ring(Math.max(.001, r * Math.cos(t)), 2, 0, -c.D - CS.pad * Math.sin(t), 32)); } return loft([p.reverse()]); }; for (const [x, y] of c.pads) at(x, y, dome(5), mats.rubber); g.userData.flat = c.flat.map(([x, y]) => at(x, y, dome(5), mats.rubber));
+  }
+  // 調整腳：跟著角度伸縮，底座永遠平貼桌面
+  function legParts(m, deg) {
+    const c = m.cas, f = c.flip, g = new T3.Group(); if (!c.ears.length || deg < minTilt(c)) return null; const a = deg * Math.PI / 180, L = legsOf(c, deg);
+    c.ears.forEach((e, i) => { const { p, bolt } = L[i], E = new T3.Group(), add = (geom, mat) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; E.add(q); return q; }; E.position.set(f ? c.W - e.x : e.x, 0, e.y); g.add(E); const y0 = -c.D - p + CS.foot, y1 = y0 + bolt, th = [], n = Math.round(bolt); for (let k = 0; k <= n * 2; k++) th.push(ring(k % 2 ? 2.95 : 2.55, 2, 0, y0 + bolt * k / n / 2, 24)); th.reverse(); add(loft([[ring(.001, 2, 0, y1, 24), ring(2.55, 2, 0, y1, 24)], th]), mats.brass);
+      const zt = -(c.D - CS.ear); add(facet(cyl(5.77, zt, zt + 5, 6)), mats.brass); add(facet(cyl(5.77, -c.D + .4, -c.D + 5.4, 6)), mats.brass); add(facet(cyl(5.2, y0, y0 + 3, 6)), mats.silver);
+      const F = new T3.Group(); F.position.set(0, -c.D - p, 0); F.rotation.z = f ? a : -a; E.add(F); const b = q => { q.castShadow = q.receiveShadow = true; F.add(q); }; b(new T3.Mesh(cyl(9.6, 0, 2.6, 40), mats.rubber)); b(new T3.Mesh(cyl(9, 2.6, 5, 40, 7), mats.dark)); b(new T3.Mesh(cyl(7, 5, CS.foot, 32, 4), mats.dark)); }); return g;
   }
   const blob = d => { const r = Math.max(1.05, d / 2 + .45), p = []; for (let i = 0; i <= 8; i++) { const t = -Math.PI / 2 + Math.PI * i / 8; p.push(ring(Math.max(.001, r * Math.cos(t)), 2, 0, -(d * .5 + .18) * Math.sin(t) * 1, 20)); } return loft([p.reverse()]); };
   const knurl = (r, y0, y1) => { const N = 120, f = (y, k = 1) => Array.from({ length: N }, (_, i) => { const t = 2 * Math.PI * i / N, q = (r - (i % 2 ? .28 : 0)) * k; return [q * Math.cos(t), y, q * Math.sin(t)]; }), g = loft([[f(y0, .01), f(y0)], [f(y0), f(y1 - .5)], [f(y1 - .5), f(y1, 1 - .5 / r)], [f(y1, 1 - .5 / r), f(y1, .01)]]); return g; };
 
   function show(ms, o) {
     if (!R) { init(o.canvas); if (ms.length > 1) look.az = -.26; } const key = o.key; if (built !== key) {
-      if (world) { scene.remove(world); world.traverse(q => { if (q.geometry && ![...capG.values()].includes(q.geometry)) q.geometry.dispose(); }); } world = new T3.Group(); caps = []; let x = 0, h = 0; const gap = 24;
-      ms.forEach((m, i) => { const g = part(m, o.hw, o.dw); g.position.set(x, 0, 0); x += m.W + (i < ms.length - 1 ? gap : 0); h = Math.max(h, m.H); world.add(g); }); world.position.set(-x / 2, 0, -h / 2); scene.add(world); size = [x, h]; built = key;
-      floor.position.y = -TALL; const { key: L, under: K } = scene.userData, s = Math.max(x, h) * .62 + 20; L.position.set(-s * .7, s * 1.5, -s * .55); K.position.set(s * .5, -s * 1.4, s * .4); Object.assign(L.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: s * 4 }); L.shadow.camera.updateProjectionMatrix();
+      if (world) { scene.remove(world); world.traverse(q => { if (q.geometry && ![...capG.values()].includes(q.geometry)) q.geometry.dispose(); }); } world = new T3.Group(); caps = []; halves = []; let x = 0, h = 0; const cs = ms[0].cas, gap = cs && cs.ears.length ? 54 : cs ? 30 : 24;
+      ms.forEach((m, i) => { const g = part(m, o.hw, o.dw), t = new T3.Group(); t.position.set(x, 0, 0); t.add(g); halves.push({ m, g, t }); x += m.W + (i < ms.length - 1 ? gap : 0); h = Math.max(h, m.H); world.add(t); }); world.position.set(-x / 2, 0, -h / 2); scene.add(world); size = [x + (cs ? 8 : 0), h + (cs ? 14 : 0)]; built = key; const { key: L, under: K } = scene.userData, s = Math.max(x, h) * .62 + 20; L.position.set(-s * .7, s * 1.5, -s * .55); K.position.set(s * .5, -s * 1.4, s * .4); Object.assign(L.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: s * 4 }); L.shadow.camera.updateProjectionMatrix();
     }
-    const [cc, cr] = CAPC[o.cap] || CAPC.black, [pc, pr] = PLC[o.plate] || PLC.black; mats.cap.color.set(cc); mats.cap.roughness = cr; mats.plate.color.set(pc); mats.plate.roughness = pr; for (const c of caps) c.visible = !o.bare; draw();
+    // 墊高角度與要看的零件：不用重建模型
+    { const c0 = ms[0].cas, one = o.only || 'all', seeC = c0 && one !== 'nocase', D = seeC ? c0.D + CS.pad : TALL, deg = seeC ? o.tilt || 0 : 0; lo = -D; hi = 9; floor.position.y = lo;
+      for (const q of halves) { const { m, g, t } = q, c = m.cas, u = g.userData; if (q.leg) { g.remove(q.leg); q.leg.traverse(z => z.geometry && z.geometry.dispose()); q.leg = null; } for (const z of u.plate) z.visible = !(c && one === 'case'); if (u.kase) u.kase.visible = seeC; q.x0 ??= t.position.x; g.position.set(0, 0, 0); t.rotation.z = 0; t.position.set(q.x0, 0, 0);
+        const up = seeC && c.ears.length && deg >= minTilt(c); if (u.flat) for (const z of u.flat) z.visible = !up; if (!up) continue; if (q.leg = legParts(m, deg)) g.add(q.leg);
+        const a = deg * Math.PI / 180 * (c.flip ? -1 : 1), x = c.flip ? m.W - c.pads[0][0] : c.pads[0][0]; g.position.set(-x, D, 0); t.position.set(q.x0 + x, -D, 0); t.rotation.z = a; hi = Math.max(hi, 9 + Math.sin(Math.abs(a)) * (m.W + 14)); }
+    }
+    const [cc, cr] = CAPC[o.cap] || CAPC.black, [pc, pr] = PLC[o.plate] || PLC.black; mats.cap.color.set(cc); mats.cap.roughness = cr; mats.plate.color.set(pc); mats.plate.roughness = pr; for (const c of caps) c.visible = !o.bare && !(o.only === 'case' && ms[0].cas); draw();
   }
   function draw() { dirty = true; if (!raf) raf = requestAnimationFrame(frame); }
   function frame() {
@@ -119,12 +144,12 @@ const View3D = (() => {
   function paint(w, h, pr) {
     if (pr) R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h;
     // 依目前角度把整把鍵盤放進畫面
-    const { az, el } = look, dir = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], back = el < 0, up = [-Math.sin(az) * Math.sin(el), Math.cos(el), -Math.cos(az) * Math.sin(el)], rt = [Math.cos(az), 0, -Math.sin(az)], tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect; let D = 0;
-    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; for (const x of [-1, 1]) for (const y of [-TALL, 9]) for (const z of [-1, 1]) { const p = [x * size[0] / 2, y, z * size[1] / 2], f = dot(p, dir); D = Math.max(D, f + Math.abs(dot(p, rt)) / th, f + Math.abs(dot(p, up)) / tv); }
-    D = D * 1.07 / look.zoom; const c = [0, 1, 2].map(i => rt[i] * look.px + up[i] * look.py); cam.position.set(c[0] + dir[0] * D, c[1] + dir[1] * D, c[2] + dir[2] * D); cam.up.set(...up); cam.lookAt(c[0], c[1], c[2]); cam.near = Math.max(2, D - 500); cam.far = D + 3000; cam.updateProjectionMatrix();
+    const { az, el } = look, dir = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], back = el < 0, cy = (lo + hi) / 2, up = [-Math.sin(az) * Math.sin(el), Math.cos(el), -Math.cos(az) * Math.sin(el)], rt = [Math.cos(az), 0, -Math.sin(az)], tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect; let D = 0;
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; for (const x of [-1, 1]) for (const y of [lo - cy, hi - cy]) for (const z of [-1, 1]) { const p = [x * size[0] / 2, y, z * size[1] / 2], f = dot(p, dir); D = Math.max(D, f + Math.abs(dot(p, rt)) / th, f + Math.abs(dot(p, up)) / tv); }
+    D = D * 1.07 / look.zoom; const c = [0, 1, 2].map(i => rt[i] * look.px + up[i] * look.py); c[1] += cy; cam.position.set(c[0] + dir[0] * D, c[1] + dir[1] * D, c[2] + dir[2] * D); cam.up.set(...up); cam.lookAt(c[0], c[1], c[2]); cam.near = Math.max(2, D - 500); cam.far = D + 3000; cam.updateProjectionMatrix();
     scene.environmentRotation.y = az; floor.visible = !back; scene.userData.key.visible = true; R.render(scene, cam);
   }
-  const VIEWS = { tilt: { az: -.42, el: .78 }, front: { az: 0, el: 1.5 }, back: { az: Math.PI, el: -1.5 }, low: { az: -.5, el: .3 } };
+  const VIEWS = { tilt: { az: -.42, el: .78 }, front: { az: 0, el: 1.5 }, back: { az: Math.PI, el: -1.5 }, low: { az: 0, el: .1 } };
   const view = (v, two) => { const to = { ...VIEWS[v], zoom: 1, px: 0, py: 0 }; if (v === 'tilt' && two) to.az = -.26; goal = { to, from: { ...look }, t0: performance.now() }; draw(); }, zoom = f => { goal = null; look.zoom = clamp(look.zoom * f, .6, 9); draw(); };
   function bindInput() {
     const pts = new Map(); let hot = false, last = null;
@@ -139,5 +164,5 @@ const View3D = (() => {
   }
   // 存圖：2400 像素寬
   async function shot() { const w = cv.clientWidth, h = cv.clientHeight, p = Math.min(2, window.devicePixelRatio || 1); goal = null; paint(w, h, 2400 / w); const b = await new Promise(r => cv.toBlob(r, 'image/png')); R.setPixelRatio(p); paint(w, h); return new Uint8Array(await b.arrayBuffer()); }
-  return { show, view, zoom, shot, look, CAP, get ready() { return !!R; } };
+  return { show, has: k => built === k, view, zoom, shot, look, CAP, get ready() { return !!R; } };
 })();

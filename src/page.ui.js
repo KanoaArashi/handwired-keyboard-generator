@@ -18,7 +18,7 @@ const fit = keys => {
   return keys;
 };
 $('preset').innerHTML = '<option value="">自訂</option>' + Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
-let S = { op: '', lay: 0, cat: 'abc', slot: 'tl', wires: {}, keys: [], tab: 1, sel: null, net: -1, nid: 1, set: { snap: '0.25', kerf: '0', sym: '0', view: 'back', round: '2', preset: 'split48', split: '1', board: 'pico', ball: '1', d: '1', dio: 'bank', look: 'two', cur: '0', plate: '1', make: 'print', form: 'fit', holes: 'grid', hw: '14', dw: '0.7', bed: '220', capc: 'black', platec: 'black' }, mcu: [{ side: 'right', pos: 0, usb: 'up' }, { side: 'left', pos: 0, usb: 'up' }] }, undo = [], redo = [], M = null, MS = [], CK = null, drag = null, note = '', note2 = '', nsel = -1, Z = { k: 1, x: 0, y: 0 }, FA = [], PL = [null, null], OFF = [0, 0];
+let S = { op: '', lay: 0, cat: 'abc', slot: 'tl', wires: {}, keys: [], tab: 1, sel: null, net: -1, nid: 1, set: { snap: '0.25', kerf: '0', sym: '0', view: 'back', round: '2', preset: 'split48', split: '1', board: 'pico', ball: '1', d: '1', dio: 'bank', look: 'two', cur: '0', plate: '1', make: 'print', form: 'fit', holes: 'grid', hw: '14', dw: '0.7', bed: '220', capc: 'black', platec: 'black', bcase: '1', lnk: 'gx', lnkat: 'back', tilt: '10', cbw: String(CB.w), cbl: String(CB.l), show3: 'all' }, mcu: [{ side: 'right', pos: 0, usb: 'up' }, { side: 'left', pos: 0, usb: 'up' }] }, undo = [], redo = [], M = null, MS = [], CK = null, drag = null, note = '', note2 = '', nsel = -1, Z = { k: 1, x: 0, y: 0 }, FA = [], PL = [null, null], OFF = [0, 0];
 const load = p => {
   const c = PRESETS[p][2]; S.keys = fit(PRESETS[p][1]().map(k => ({ ...k, h: k.h || 0, id: S.nid++ }))); S.sel = null; S.lay = 0; S.net = -1; S.wires = {};
   Object.assign(S.set, { split: c.split ? '1' : '0', board: c.board, ball: c.ball === false ? '0' : '1', dio: c.dio || 'bank', cur: '0' });
@@ -75,12 +75,13 @@ const push = () => { undo.push(snap()); if (undo.length > 100) undo.shift(); red
 const keep = () => { try { localStorage.setItem('hw-kb-2', JSON.stringify(S)); } catch (e) {} };
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 
+const clampN = (v, a, b, d) => Math.max(a, Math.min(b, num(v) ?? d));
 // quick：拖曳途中不做走線檢查；quick 為 1 時連其他走法都不試
 function calc(quick) {
   const k = printing() ? 0 : Math.max(0, Math.min(0.3, num(S.set.kerf) ?? 0)), opt = h => ({ kerf: k, round: +S.set.round, board: S.set.board, d: +S.set.d, dio: S.set.dio, ball: S.set.ball === '1', serial: isSplit(), ...S.mcu[h] });
   const part = h => build(isSplit() ? halfOf(h) : S.keys, opt(h), quick);
   MS = !isSplit() ? [part(0)] : sym() && halfOf(0).length && halfOf(1).length ? buildPair(halfOf(0), halfOf(1), opt(0), opt(1), quick) : [part(0), part(1)]; M = MS[cur()]; if (!quick) MS.forEach((m, i) => { if (!m.errors.length) applyWires(m, S.wires, i); });
-  fitForm(MS, { fit: S.set.form !== 'rect', bio: printing() && S.set.holes === 'bone', draft: !!quick });
+  fitForm(MS, { fit: S.set.form !== 'rect', bio: printing() && S.set.holes === 'bone', draft: !!quick }); planCase(MS, { on: !quick && printing() && S.set.bcase === '1', link: S.set.lnk, side: S.set.lnkat, bw: clampN(S.set.cbw, 12, 26, CB.w), bl: clampN(S.set.cbl, 8, 24, CB.l) });
   CK = quick || M.errors.length ? null : check(M);
   for (const i of [0, 1]) { // 每塊定位板在排列座標（u）裡的位置
     const m = MS[i], ks = S.keys.filter(q => !isSplit() || q.h === i);
@@ -149,7 +150,7 @@ function printSvg(m, c) {
 }
 const printing = () => S.set.make === 'print', half = i => isSplit() ? ['左半', '右半'][i] : '定位板';
 // 列印前就能看出來的問題
-const printWarn = () => { const w = MS.map((m, i) => { if (m.errors.length) return []; const p = shapeOf(m), b = +S.set.bed, o = []; if (!fitsBed(m.W, m.H, b)) o.push(`${m.W.toFixed(0)} × ${m.H.toFixed(0)} mm 放不進 ${b} × ${b} mm 的平台（斜放也不行）。把主控或二極體排移近按鍵，或在「其他設定」換大一點的平台。`); if (p.usb && p.usb.hit) o.push(`USB 插頭前方有${p.usb.hit === 'key' ? '按鍵' : '走線'}，線插不進去。點「主控」按「轉 90°」，或把主控移到板邊。`); return o; }); return w.length > 1 && w[0].join() === w[1].join() ? w[0].map(t => '左右兩塊：' + t) : w.flatMap((o, i) => o.map(t => (w.length > 1 ? half(i) + '：' : '') + t)); };
+const printWarn = () => { const w = MS.map((m, i) => { if (m.errors.length) return []; const p = shapeOf(m), b = +S.set.bed, o = []; if (!fitsBed(m.W, m.H, b)) o.push(`${m.W.toFixed(0)} × ${m.H.toFixed(0)} mm 放不進 ${b} × ${b} mm 的平台（斜放也不行）。把主控或二極體排移近按鍵，或在「其他設定」換大一點的平台。`); if (p.usb && p.usb.hit) o.push(`USB 插頭前方有${p.usb.hit === 'key' ? '按鍵' : '走線'}，線插不進去。點「主控」按「轉 90°」，或把主控移到板邊。`); if (m.cas) { const [cw, ch] = caseBox(m.cas); if (!fitsBed(cw, ch, b)) o.push(`底殼 ${cw.toFixed(0)} × ${ch.toFixed(0)} mm 放不進 ${b} × ${b} mm 的平台。`); o.push(...m.cas.notes); if (m.cas.out > 12) o.push('有按鍵落在四支腳的範圍外，用力按會翹起來。'); } return o; }); return w.length > 1 && w[0].join() === w[1].join() ? w[0].map(t => '左右兩塊：' + t) : w.flatMap((o, i) => o.map(t => (w.length > 1 ? half(i) + '：' : '') + t)); };
 const V = { plate: 'var(--plate)', cap: 'var(--cap)', line: 'var(--line)', ink: 'var(--ink)', mut: 'var(--mut)', row: 'var(--row)', col: 'var(--col)', hole: 'var(--bg)', use: 'var(--bad)', tin: 'var(--cap)', key: 'var(--key)', enc: 'var(--enc)', dio: 'var(--dio)', sw: .4 };
 const F = { plate: '#fff', cap: '#fff', line: '#999', ink: '#111', mut: '#777', row: '#b34d12', col: '#1257a6', hole: 'none', use: '#b00020', tin: '#fff', key: '#7a5a10', enc: '#8a2b7a', dio: '#e08a2e', sw: .1 };
 const skin = c => S.set.look === 'cu' ? { ...c, col: c.row, key: c.row, enc: c.row } : c;
@@ -287,7 +288,7 @@ function draw() {
   for (const e of document.querySelectorAll('[data-p]')) e.hidden = !e.dataset.p.includes(S.tab);
   for (const e of document.querySelectorAll('[data-m]')) e.hidden = S.tab !== 2 || e.dataset.m !== S.set.make;
   if (S.tab === 2 && !printing()) $('holes').parentElement.hidden = true; // 雷射切割的板子不鏤空
-  if (S.op === 'wire' && S.tab !== 3) S.op = '';
+  if (S.op === 'wire' && S.tab !== 3 || S.op === 'case' && (S.tab % 2 || !printing())) S.op = '';
   for (const e of document.querySelectorAll('[data-q]')) e.hidden = !e.dataset.q.split(' ').includes(S.op);
   for (const e of document.querySelectorAll('[data-o]')) e.setAttribute('aria-expanded', e.dataset.o === S.op);
   for (const e of document.querySelectorAll('[data-t]')) e.setAttribute('aria-selected', +e.dataset.t === S.tab);
@@ -297,7 +298,7 @@ function draw() {
   $('mgxl').textContent = top ? '左右（mm，0 置中）' : '離按鍵（mm）'; $('mgyl').textContent = top ? '離按鍵（mm）' : '上下（mm）'; ['t', 'c', 'b'].forEach((v, i) => { $('mal').options[i + 2].textContent = (top ? ['齊按鍵左緣', '左右置中', '齊按鍵右緣'] : ['齊按鍵上緣', '上下置中', '齊按鍵下緣'])[i]; });
   if (M && !M.errors.length) { type('mgx', r3(M.mcu.gx)); type('mgy', r3(M.mcu.gy)); $('mal').value = mc.gx == null && mc.gy == null ? '0' : Object.entries(aligns(M)).find(([, v]) => Math.abs(v - (top ? M.mcu.gx : M.mcu.gy)) < .02)?.[0] || ''; }
   $('bankbar').hidden = S.set.dio !== 'bank'; $('bs').value = mc.bs || 'auto'; if (M?.box) { type('bgx', r3(M.box.gx)); type('by', r3(M.box.by)); } $('bgxl').textContent = '離按鍵（mm）'; $('byl').textContent = M?.vert ? '左右（mm，0 置中）' : '上下（mm）'; $('b0').disabled = !((mc.bs && mc.bs !== 'auto') || mc.bx || mc.by || mc.bgx != null); showBest();
-  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
+  caseInfo(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
   $('desk').classList.toggle('one', S.tab === 1); const st = $('stage'), ov = overlaps(S.keys), bad = new Set(ov.flat().map(k => k.id)), msg = $('msg'); msg.className = ''; st.toggleAttribute('hidden', S.tab === 4); $('c3').hidden = S.tab !== 4; if (S.tab === 4) return draw3(msg);
   if (S.tab === 1) {
     const shown = S.set.plate === '1';
@@ -345,7 +346,7 @@ function draw() {
     msg.textContent = `${label() || '定位板'} ${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm${printing() ? `，鏤空 ${(shapeOf(M).open * 100).toFixed(0)}%` : ''}。${isSplit() ? '左右' : ''}銅線共 ${copper(MS).toFixed(1)} m。主控${M.box ? '和二極體排' : ''}可以直接拖曳。`;
     const u = M.mcu; st.innerHTML += `<rect data-mcu="1" style="cursor:move" x="${r3(u.x)}" y="${r3(u.y)}" width="${u.w}" height="${u.h}" rx="1" fill="var(--sel)" fill-opacity=".5" stroke="var(--row)" stroke-width=".5" stroke-dasharray="2 1"/><text x="${r3(u.x + u.w / 2)}" y="${r3(u.y + u.h / 2)}" font-size="3.4" text-anchor="middle" fill="var(--ink)">主控</text>` + bankHit(false); hold(); guides();
     if (printing()) { const w = printWarn(); if (w.length) { msg.className = 'bad'; msg.textContent = w.join(' '); } }
-    $('dim').innerHTML = [['外框', `${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm`], ['軸孔', `${M.keys.length} 個，${printing() ? (+S.set.hw).toFixed(1) + ' × ' + (+S.set.hw).toFixed(1) : '14 × 14'} mm`], ...(printing() ? [['厚度', `板 ${THICK} mm，軸孔四周 ${LIP} mm`], ['支撐柱', `${shapeOf(M).posts.length} 根，柱底離正面 ${TALL} mm`], ...(clipped() ? [['二極體窗口', `寬 ${2 * DI.slot} mm，玻璃低於板面 1.7 mm，夾槽寬 ${(+S.set.dw).toFixed(1)} mm`]] : []), ['鏤空', `${(shapeOf(M).open * 100).toFixed(0)}%（不含軸孔）`], S.set.holes === 'bone' ? ['骨架', `外框寬 ${RIM} mm，洞和洞之間最窄 ${PM.strut} mm`] : ['肋條', `外框寬 ${RIM} mm，肋條寬 ${RIB} mm`], ['用料', `實心 ${shapeOf(M).cm3.toFixed(0)} cm³`]] : []), ...(M.encs.length ? [['旋鈕孔', `${M.encs.length} 個，直徑 ${printing() ? (7.4 + +S.set.hw - 14).toFixed(1) : 7.2} mm`]] : []), ...(sb ? [['2u 以上的鍵', `${sb} 顆，沒有衛星軸，只靠一顆軸`]] : []), ['螺絲孔', '直徑 2.2 mm'], ['1u 間距', '19.05 mm']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('');
+    $('dim').innerHTML = [['外框', `${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm`], ['軸孔', `${M.keys.length} 個，${printing() ? (+S.set.hw).toFixed(1) + ' × ' + (+S.set.hw).toFixed(1) : '14 × 14'} mm`], ...(printing() ? [['厚度', `板 ${THICK} mm，軸孔四周 ${LIP} mm`], ['支撐柱', `${shapeOf(M).posts.length} 根，柱底離正面 ${TALL} mm`], ...(clipped() ? [['二極體窗口', `寬 ${2 * DI.slot} mm，玻璃低於板面 1.7 mm，夾槽寬 ${(+S.set.dw).toFixed(1)} mm`]] : []), ['鏤空', `${(shapeOf(M).open * 100).toFixed(0)}%（不含軸孔）`], ...(M.cas ? [['底殼', `高 ${M.cas.D.toFixed(1)} mm（不含腳），${caseBox(M.cas).map(v => v.toFixed(0)).join(' × ')} mm`]] : []), S.set.holes === 'bone' ? ['骨架', `外框寬 ${RIM} mm，洞和洞之間最窄 ${PM.strut} mm`] : ['肋條', `外框寬 ${RIM} mm，肋條寬 ${RIB} mm`], ['用料', `實心 ${shapeOf(M).cm3.toFixed(0)} cm³`]] : []), ...(M.encs.length ? [['旋鈕孔', `${M.encs.length} 個，直徑 ${printing() ? (7.4 + +S.set.hw - 14).toFixed(1) : 7.2} mm`]] : []), ...(sb ? [['2u 以上的鍵', `${sb} 顆，沒有衛星軸，只靠一顆軸`]] : []), ['螺絲孔', '直徑 2.2 mm'], ['1u 間距', '19.05 mm']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('');
   } else {
     const only = S.net >= 0 ? S.net : null, far = !!M.vert; // 單鍵線接的是離板上緣較遠的那支軸腳
     st.innerHTML = wireSvg(M, S.set.view === 'back', only, { ...skin(V), win: printing() ? f => winSvg(shapeOf(M), V, f) + (S.set.view === 'back' ? postSvg(shapeOf(M), V, f, .3, '') : '') : null }) + bankHit(S.set.view === 'back');
@@ -367,7 +368,7 @@ function draw() {
     $('sdir').textContent = M.mir ? '右上角' : '左上角'; $('slogo').textContent = M.mir ? '上' : '左'; $('sdirh').textContent = isSplit() ? label() + '的' : ''; { const a = M.vert ? '欄線' : '列線', b = M.vert ? '列線' : '欄線'; for (const e of document.querySelectorAll('.chain')) e.textContent = a; for (const e of document.querySelectorAll('.cross')) e.textContent = b; $('kinds').innerHTML = `<span class="k">單鍵線</span>由軸腳接到二極體（只在集中排列時有），<span class="${M.vert ? 'c' : 'r'}">${a}</span>串起二極體色帶端，<span class="${M.vert ? 'r' : 'c'}">${b}</span>接另一支軸腳，<span class="e">旋鈕線</span>每顆旋鈕 4 條。點一列可單獨顯示。圖上打紅叉的是要剪掉的第三支腳。`; }
     $('sbank').hidden = !M.bank; $('skey').hidden = M.bank; $('slast').start = M.bank ? 8 : 7;
     $('link').hidden = !isSplit(); $('senc').hidden = !M.encs.length;
-    $('linkt').textContent = '用 3 條線，左右同腳號相接：第 39 腳 VSYS（供電）、第 38 腳 GND、第 1 腳 GP0（圖上標「連線」，傳資料）。不要用第 36 腳 3V3 互接。同時只插一邊的 USB；插拔這條線之前，先拔 USB。';
+    $('linkt').textContent = '用 3 條線，左右同腳號相接：第 39 腳 VSYS（供電）、第 38 腳 GND、第 1 腳 GP0（圖上標「連線」，傳資料）。' + (M.cas?.link ? `底殼接口是${M.cas.kind === 'gx' ? '' : ' '}${LINKS[M.cas.kind].name}：` + LINKW[M.cas.kind].map(([p, , q]) => `第 ${p} 腳接 ${q}`).join('，') + '。' + linkText(M.cas) : '') + '不要用第 36 腳 3V3 互接。同時只插一邊的 USB；插拔這條線之前，先拔 USB。';
     const two = combo(MS).map(k => `「${esc(lab(codeOf(k)) || '沒有鍵名的鍵')}」`), empty = S.keys.filter(k => !isEnc(k) && codeOf(k) === NO).length, cmd = f => `<code>make handwired/custom_kb:vial${f ? ' EXTRAFLAGS=-DINIT_EE_HANDS_' + f : ''}</code>`;
     $('flash').innerHTML = ['先把走線定案。鍵數、接腳、旋鈕有改，才要重新編譯；只改鍵位不用。', 'Windows 安裝 QMK MSYS，打開後執行 <code>git clone --depth 1 -b vial https://github.com/vial-kb/vial-qmk.git</code>，再執行 <code>cd vial-qmk && make git-submodule</code>。',
       '存韌體資料包，解壓縮到 vial-qmk 資料夾，讓裡面的 keyboards 資料夾合併進去。', isSplit() ? `先做左半：執行 ${cmd('LEFT')}，完成後按住左半 Pico 的 BOOTSEL 再插 USB，把 vial-qmk 資料夾裡的 handwired_custom_kb_vial.uf2 拖進跳出的磁碟。右半改執行 ${cmd('RIGHT')}，同樣做一次。兩個檔同名，做完一半再做另一半。` : `執行 ${cmd('')}，完成後按住 Pico 的 BOOTSEL 再插 USB，把 vial-qmk 資料夾裡的 handwired_custom_kb_vial.uf2 拖進跳出的磁碟。`,
@@ -377,13 +378,22 @@ function draw() {
   }
 }
 // 3D 預覽：兩半一起畫。鍵位、擺法、手動走線有變才重建模型
-let bare = false;
+let bare = false, t3d = 0;
 function draw3(msg) {
   const er = ovl() || MS.flatMap((m, i) => m.errors.length ? [(isSplit() ? half(i) + '：' : '') + m.errors.join(' ')] : []).join(' '); $('symn').hidden = true; $('bare').setAttribute('aria-pressed', bare); $('c3').hidden = !!er; $('s7').disabled = !!er;
   if (er) { msg.className = 'bad'; msg.textContent = er; return; }
-  const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, ...set } = S.set;
-  try { View3D.show(MS, { canvas: $('c3'), hw: +S.set.hw, dw: +S.set.dw, cap: capc, plate: platec, bare, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set]) }); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
-  catch (e) { $('c3').hidden = true; $('s7').disabled = true; msg.className = 'bad'; msg.textContent = '這個瀏覽器開不了 3D 畫面（需要 WebGL）。請換用電腦版 Chrome 或 Edge。'; }
+  const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, tilt, show3, ...set } = S.set;
+  const o3 = { canvas: $('c3'), hw: +S.set.hw, dw: +S.set.dw, cap: capc, plate: platec, bare, tilt: +tilt, only: show3, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set]) }, go = () => { try { View3D.show(MS, o3); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
+  catch (e) { $('c3').hidden = true; $('s7').disabled = true; msg.className = 'bad'; msg.textContent = '這個瀏覽器開不了 3D 畫面（需要 WebGL）。請換用電腦版 Chrome 或 Edge。'; } };
+  clearTimeout(t3d); if (View3D.has(o3.key)) go(); else { msg.textContent = '正在建立 3D 模型，需要幾秒。'; t3d = setTimeout(() => { if (S.tab === 4) go(); }, 40); }
+}
+// 底殼面板的說明
+function caseInfo() {
+  const c = M && !M.errors.length && M.cas, one = !isSplit(); $('casebar').hidden = S.set.bcase !== '1'; for (const e of document.querySelectorAll('.cs2')) e.hidden = one; for (const e of document.querySelectorAll('.csc')) e.hidden = one || S.set.lnk !== 'usbc'; if (S.op !== 'case') return;
+  if (S.set.bcase !== '1') { $('caset').textContent = '不產生底殼。定位板的支撐柱要立在平面上。'; return; } if (!c) { $('caset').textContent = ''; return; }
+  const deg = +S.set.tilt, lo = Math.max(...MS.filter(m => m.cas).map(m => minTilt(m.cas))), up = c.ears.length && deg >= lo, L = up ? MS.flatMap(m => legsOf(m.cas, deg)) : [], t = [`底殼高 ${c.D.toFixed(1)} mm（不含腳）。`];
+  if (c.link) t.push(c.kind === 'gx' ? '側壁開 12.2 mm 圓孔，裝 GX12-3 插座。' : '側壁開孔放得下一般 Type-C 插頭。這個孔只連左右兩半，不能插電腦或充電器。');
+  if (one) t.push('底下四個圓槽貼橡膠墊。'); else t.push(up ? `墊高 ${deg}°：用螺桿長 ${Math.max(...L.map(q => q.bolt))} mm 的 M6 調整腳 4 支，後腳伸出 ${L[0].p.toFixed(0)} mm，前腳 ${L[1].p.toFixed(0)} mm。角度可以隨時轉螺桿改，不用重印。` : deg && c.ears.length ? `這個尺寸裝上調整腳後最低 ${Math.ceil(lo)}°，現在以平放顯示。` : '平放：不裝調整腳，底下四個圓槽貼橡膠墊。'); $('caset').textContent = [...t, ...c.notes].join('');
 }
 const ovl = () => overlaps(S.keys).length ? '有按鍵重疊，請先回「1 排列」移開。' : '';
 $('v3').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) View3D.view(b.dataset.v, isSplit()); });
@@ -547,7 +557,7 @@ function showBest() {
 $('find').addEventListener('click', findBest);
 $('best').addEventListener('click', e => { const b = e.target.closest('[data-best]'); if (b) place(c => Object.assign(c, asMcu(BEST.rows[b.dataset.best].q))); });
 $('cur').addEventListener('change', () => { S.net = -1; nsel = -1; Z.k = 1; });
-for (const i of ['snap', 'kerf', 'view', 'round', 'board', 'ball', 'd', 'dio', 'look', 'cur', 'plate', 'make', 'form', 'holes', 'hw', 'dw', 'bed', 'capc', 'platec']) $(i).addEventListener('change', e => { S.set[i] = e.target.value; if (i === 'dio' && !isSplit() && e.target.value === 'bank') { const c = S.mcu[0]; if (!c.bs || c.bs === 'auto') c.bs = 'top'; } refresh(); }); // 一體式太寬，集中排列時預設放上方
+for (const i of ['snap', 'kerf', 'view', 'round', 'board', 'ball', 'd', 'dio', 'look', 'cur', 'plate', 'make', 'form', 'holes', 'hw', 'dw', 'bed', 'capc', 'platec', 'bcase', 'lnk', 'lnkat', 'tilt', 'cbw', 'cbl', 'show3']) $(i).addEventListener('change', e => { S.set[i] = e.target.value; if (i === 'dio' && !isSplit() && e.target.value === 'bank') { const c = S.mcu[0]; if (!c.bs || c.bs === 'auto') c.bs = 'top'; } refresh(); }); // 一體式太寬，集中排列時預設放上方
 $('add').addEventListener('click', () => change(() => { const y = S.keys.length ? Math.max(...S.keys.map(k => k.y)) + 1 : 0, k = { x: 0, y: sn(y), w: +$('nw').value, l: '', h: 0, id: S.nid++ }; fit([k]); S.keys.push(k); S.sel = k.id; }));
 // 屬於哪一半，看最近的按鍵。dropHalf 用畫面上的位置判斷，換半時把 X 換算到另一塊板的座標
 const near = (k, px, pos) => { const q = S.keys.filter(t => !isEnc(t) && t !== k); if (!isSplit() || !q.length) return k.h; const d = t => Math.hypot(pos(t) + t.w / 2 - px - k.w / 2, t.y - k.y); return q.reduce((a, b) => d(b) < d(a) ? b : a).h; };
@@ -596,7 +606,7 @@ async function save(name, data) {
 }
 const sfx = () => label() ? '-' + label() : '';
 const fw = () => { if (MS.some(m => m.errors.length || !check(m).ok)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的走線不合格，韌體檔已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } save('韌體資料包.zip', zip(pack(MS, 'custom_kb', { board: S.set.board, ball: S.set.ball === '1' }))); };
-$('s0').addEventListener('click', () => { if (MS.some(m => m.errors.length)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的定位板算不出來，已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } save('定位板-3D列印.zip', zip(printPack(MS, +S.set.hw, +S.set.dw))); });
+$('s0').addEventListener('click', async () => { if (MS.some(m => m.errors.length)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的定位板算不出來，已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } const old = $('msg').textContent, cls = $('msg').className; $('s0').disabled = true; $('msg').textContent = '正在產生列印檔，需要幾秒。'; await new Promise(r => setTimeout(r, 40)); try { await save('3D列印檔.zip', await zipSmall(printPack(MS, +S.set.hw, +S.set.dw, +S.set.tilt))); } finally { $('s0').disabled = false; if ($('msg').textContent.startsWith('正在產生')) { $('msg').textContent = old; $('msg').className = cls; } } });
 $('hw').innerHTML = TRY.map((w, i) => `<option value="${w}">${w.toFixed(1)} mm（試片第 ${i + 1} 格）</option>`).join('');
 $('dw').innerHTML = TRYD.map((w, i) => `<option value="${w}">${w.toFixed(1)} mm（二極體試片第 ${i + 1} 格）</option>`).join('');
 $('s1').addEventListener('click', () => M && !M.errors.length && save(`定位板${sfx()}.dxf`, plateDxf(M)));

@@ -785,20 +785,25 @@ function pack(ms, name, opt) {
   return { [d + 'keyboard.json']: fw['keyboard.json'], [d + 'config.h']: fw['config.h'], [d + 'keymaps/default/keymap.json']: fw['keymap.json'], [d + 'keymaps/vial/keymap.json']: JSON.stringify(km, null, 2) + '\n', [d + 'keymaps/vial/vial.json']: v + '\n', [d + 'keymaps/vial/rules.mk']: 'VIA_ENABLE = yes\nVIAL_ENABLE = yes\n',
     [d + 'keymaps/vial/config.h']: `#pragma once\n\n#define VIAL_KEYBOARD_UID { ${id} }\n#define VIAL_UNLOCK_COMBO_ROWS { ${two.map(k => k[0]).join(', ')} }\n#define VIAL_UNLOCK_COMBO_COLS { ${two.map(k => k[1]).join(', ')} }\n` };
 }
-// 不壓縮的 ZIP（檔名用 UTF-8）
-function zip(files, when = new Date()) {
+// ZIP（檔名用 UTF-8）。small：先壓縮好的內容，沒有就原樣放進去
+function zip(files, when = new Date(), small = {}) {
   const te = new TextEncoder(), out = [], cd = []; let off = 0;
   const T = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; }), crc = b => { let c = ~0; for (const x of b) c = T[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
   const rec = (n, f) => { const b = new Uint8Array(n), v = new DataView(b.buffer); f((o, x) => v.setUint16(o, x, true), (o, x) => v.setUint32(o, x, true)); return b; };
   const tm = when.getHours() << 11 | when.getMinutes() << 5 | when.getSeconds() >> 1, dt = (when.getFullYear() - 1980) << 9 | (when.getMonth() + 1) << 5 | when.getDate();
   for (const [p, t] of Object.entries(files)) {
-    const nm = te.encode(p), b = t instanceof Uint8Array ? t : te.encode(t), c = crc(b), at = off;
-    const h = rec(30, (s, l) => { l(0, 0x04034b50); s(4, 20); s(6, 0x800); s(10, tm); s(12, dt); l(14, c); l(18, b.length); l(22, b.length); s(26, nm.length); });
-    cd.push(rec(46, (s, l) => { l(0, 0x02014b50); s(4, 20); s(6, 20); s(8, 0x800); s(12, tm); s(14, dt); l(16, c); l(20, b.length); l(24, b.length); s(28, nm.length); l(42, at); }), nm);
-    out.push(h, nm, b); off += 30 + nm.length + b.length;
+    const nm = te.encode(p), b = t instanceof Uint8Array ? t : te.encode(t), c = crc(b), z = small[p], d = z || b, m = z ? 8 : 0, at = off;
+    const h = rec(30, (s, l) => { l(0, 0x04034b50); s(4, 20); s(6, 0x800); s(8, m); s(10, tm); s(12, dt); l(14, c); l(18, d.length); l(22, b.length); s(26, nm.length); });
+    cd.push(rec(46, (s, l) => { l(0, 0x02014b50); s(4, 20); s(6, 20); s(8, 0x800); s(10, m); s(12, tm); s(14, dt); l(16, c); l(20, d.length); l(24, b.length); s(28, nm.length); l(42, at); }), nm);
+    out.push(h, nm, d); off += 30 + nm.length + d.length;
   }
   const n = cd.length / 2, len = cd.reduce((a, b) => a + b.length, 0), all = [...out, ...cd, rec(22, (s, l) => { l(0, 0x06054b50); s(8, n); s(10, n); l(12, len); l(16, off); })], r = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
   let i = 0; for (const b of all) { r.set(b, i); i += b.length; } return r;
+}
+// 立體檔很大，瀏覽器會壓縮就先壓縮
+async function zipSmall(files) {
+  const small = {}; if (typeof CompressionStream === 'function') try { for (const [p, t] of Object.entries(files)) if (t instanceof Uint8Array) small[p] = new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); } catch (e) { return zip(files); }
+  return zip(files, new Date(), small);
 }
 const csvq = v => { v = String(v); if (/^[=+\-@]/.test(v) && !/^-?\d/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 function csv(m) {
