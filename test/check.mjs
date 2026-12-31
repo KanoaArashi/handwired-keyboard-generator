@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url), read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const earcut = require('../vendor/earcut.min.js'), Clipper = require('../vendor/clipper.min.js');
-const K = new Function('earcut', 'ClipperLib', ['core', 'solid', 'form', 'case', 'strength'].map(n => read(`src/${n}.js`)).join('') + ';return { build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, PRESETS }')(earcut, Clipper);
+const K = new Function('earcut', 'ClipperLib', ['core', 'solid', 'form', 'case', 'strength'].map(n => read(`src/${n}.js`)).join('') + ';return { build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
 
 // Choc V2 焊盤座標，取自 kiswitch 的 SW_Kailh_Choc_V2_1.00u.kicad_mod，刻意不用 src/ 裡的常數
 const PAD = [[0, -5.9], [5, -3.8]], ccw = ([x, y]) => [y, -x];
@@ -73,6 +73,11 @@ if (only) for (const name of [only]) for (const w of WAYS) {
 else { // 大的範例先跑
   const todo = Object.keys(K.PRESETS).sort((a, b) => K.PRESETS[b][1]().length - K.PRESETS[a][1]().length), run = n => new Promise(r => { let out = ''; const p = spawn(process.execPath, [fileURLToPath(import.meta.url), n], { stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', d => out += d); p.on('close', code => { const m = /^(\d+) 塊板，(\d+) 顆軸，(\d+) 個底殼，(\d+) 項失敗$/m.exec(out); if (m) { boards += +m[1]; keys += +m[2]; cases += +m[3]; fail += +m[4]; } if (!m || code) { if (!m) fail++; console.log(out.trim() || '失敗：' + n + ' 沒有跑完'); } r(); }); });
   await Promise.all(Array.from({ length: Math.max(1, Math.min(4, availableParallelism())) }, async () => { while (todo.length) await run(todo.shift()); }));
+}
+if (!only) { // 左右兩半各有自己的座標，可以重疊。韌體的鍵位圖把兩半畫在一起，不能疊到
+  const ks = K.PRESETS.split42[1]().map((k, i) => ({ ...k, id: i })), L = ks.filter(k => !k.h).map(k => ({ ...k, x: k.x * 1.5 })), R = ks.filter(k => k.h), o = { board: 'pico', dio: 'bank', side: 'right', pos: 0, usb: 'up', d: .8, serial: true };
+  const files = K.pack([K.build(L, o), K.build(R, { ...o, ...K.mirrorPos({ usb: 'up', side: 'right', pos: 0 }) })], 'custom_kb', { board: 'pico', ball: true }), map = JSON.parse(Object.entries(files).find(([n]) => n.endsWith('/keyboard.json'))[1]).layouts.LAYOUT.layout.map(k => ({ w: 1, ...k }));
+  if (!K.overlaps([...L, ...R]).length || K.overlaps(map).length || map.length !== ks.length) { fail++; console.log('失敗：韌體的鍵位圖左右重疊'); }
 }
 const page = read('index.html'), stale = ['core', 'solid', 'form', 'case', 'strength', 'view3d', 'page.ui'].filter(n => !page.includes(read(`src/${n}.js`)));
 if (stale.length && !only) { fail++; console.log('失敗：index.html 不是最新，請執行 node build.mjs。不一致的檔案：', stale.join()); }

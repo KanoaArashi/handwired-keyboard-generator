@@ -41,6 +41,8 @@ function overlaps(keys) {
   }
   return out;
 }
+// 左右兩半各有自己的板子，存的 X 可以重疊。要把兩半畫在同一張圖上時（韌體的鍵位圖、切回一體式），右半要往右移多少：沒有碰到就不動
+const apart = (L, R) => L.length && R.length && overlaps([...L, ...R]).length > overlaps(L).length + overlaps(R).length ? Math.max(...L.map(k => k.x + k.w)) + 1 - Math.min(...R.map(k => k.x)) : 0;
 
 // 由左往右把鍵串成列；每列再用動態規劃對到欄，欄序保持單調，所以欄線彼此不交叉
 function matrix(keys) {
@@ -741,6 +743,7 @@ function firmware(ms, name, opt) {
   const E = Math.max(...ms.map(m => m.encs.length)), encs = ms.flatMap((m, h) => m.encs.map(e => ({ e, h })));
   for (const { e, h } of encs) all.push({ k: e, r: h * R, c: C + e.n - 1, o: [h, 0, 1000 + e.n] });
   all.sort((a, b) => a.o[0] - b.o[0] || a.o[1] - b.o[1] || a.o[2] - b.o[2]);
+  if (split) { const of = i => all.filter(a => a.o[0] === i).map(a => a.k), dx = apart(of(0), of(1)); if (dx) for (const a of all) if (a.o[0]) a.k = { ...a.k, x: a.k.x + dx }; }
   const mx = Math.min(...all.map(a => a.k.x)), my = Math.min(...all.map(a => a.k.y));
   const layout = all.map(({ k, r, c }) => { const e = { label: /^[\x20-\x7e]*$/.test(k.l || '') ? k.l || '' : codeOf(k), matrix: [r, c], x: r3(k.x - mx), y: r3(k.y - my) }; if (k.w !== 1) e.w = k.w; return e; });
   const j = { keyboard_name: name, manufacturer: 'handwired', maintainer: 'qmk', url: 'https://qmk.fm', processor: 'RP2040', bootloader: 'rp2040',
