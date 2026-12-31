@@ -27,8 +27,8 @@ function smooth(tri, conv) {
 const rev = t => [t[2], t[1], t[0]];
 // 一塊板在 3D 預覽裡最花時間的幾個零件：定位板、底殼、腳座
 const MESH = new WeakMap(), meshOf = (m, shape) => {
-  if (MESH.has(m)) return MESH.get(m); const c = m.cas, f = c && c.flip, X = x => f ? c.W - x : x, out = { plate: smooth(platePrism(shape), p => [m.W - p[0], -p[2], m.H - p[1]]), kase: null, lugs: [], pod: null };
-  if (c) { const s = kaseOf(m, shape), T = l => f ? l.map(rev) : l, at = p => [X(p[0]), -p[2], p[1]]; out.kase = smooth(T(s.tri), at); out.lugs = s.lugs.map((l, i) => l && smooth(T(lugSolid(l.e, c, i, 1).tri), at)); if (c.tb) out.pod = smooth(T(podSolid(c, 1).tri), at); }
+  if (MESH.has(m)) return MESH.get(m); const c = m.cas, f = c && c.flip, X = x => f ? c.W - x : x, out = { plate: smooth(platePrism(shape), p => [m.W - p[0], -p[2], m.H - p[1]]), kase: null, lugs: [] };
+  if (c) { const s = kaseOf(m, shape), T = l => f ? l.map(rev) : l, at = p => [X(p[0]), -p[2], p[1]]; out.kase = smooth(T(s.tri), at); out.lugs = s.lugs.map((l, i) => smooth(T(lugSolid(l.e, c, i, 1).tri), at)); }
   MESH.set(m, out); return out;
 };
 // 背景執行緒：firm 算穩固度，view 算定位板的形狀和 3D 模型。新的工作來了，舊的就不算完
@@ -38,5 +38,5 @@ function backJobs() {
       if (kind === 'firm') { const it = firmRun(ms, q, shape), go = () => { if (old()) return; const r = it.next(); if (r.done) { const v = r.value, b = v && v.level ? makeBoards(q, false, v) : null; send('firm', { r: v, ms: b, shapes: b && b.map(shape) }); } else setTimeout(go, 0); }; return go(); }
       if (kind === 'print') { if (up) ms.forEach((m, i) => { if (m.cas) m.cas.firm = up.firm[i]; }); return self.postMessage({ what: 'print', key, files: printPack(ms, q.hw, q.dw, e.data.tilt) }); }
       const list = ms.map(shape); send('shape', { shapes: list, floors: ms.map(m => m.cas ? m.cas.floor : null) });
-      setTimeout(() => { if (old()) return; const mesh = ms.map((m, i) => meshOf(m, list[i])), extra = ms.map(m => m.cas ? { screws: m.cas.screws, open: m.cas.open, sideOpen: m.cas.sideOpen } : null), bufs = mesh.flatMap(q => [q.plate, q.kase, q.pod, ...q.lugs]).filter(Boolean).flatMap(g => [g.pos.buffer, g.nor.buffer]); send('mesh', { mesh, extra }, bufs); }, 0); }, 0); };
+      setTimeout(() => { if (old()) return; const mesh = ms.map((m, i) => meshOf(m, list[i])), extra = ms.map(m => m.cas ? { screws: m.cas.screws, open: m.cas.open, sideOpen: m.cas.sideOpen } : null), bufs = mesh.flatMap(q => [q.plate, q.kase, ...q.lugs]).filter(Boolean).flatMap(g => [g.pos.buffer, g.nor.buffer]); send('mesh', { mesh, extra }, bufs); }, 0); }, 0); };
 }
