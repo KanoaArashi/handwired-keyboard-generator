@@ -16,8 +16,8 @@ const BOARDS = {
   pico: { name: 'Raspberry Pi Pico', w: 21, h: 51, span: 17.78, pad0: 1.37, holes: [[4.8, 2], [16.2, 2], [4.8, 49], [16.2, 49]],
     left: [0, 1, null, 2, 3, 4, 5, null, 6, 7, 8, 9, null, 10, 11, 12, 13, null, 14, 15],
     right: [null, null, null, null, null, null, 28, null, 27, 26, null, 22, null, 21, 20, 19, 18, null, 17, 16],
-    serial: 0, gnd: [3, 8, 13, 18, 23, 28, 38], link: { 38: 'GND', 39: 'VSYS' }, ball: { MISO: 16, CS: 17, SCK: 18, MOSI: 19 },
-    ball2: { MISO: 4, CS: 1, SCK: 2, MOSI: 3 } } // 左右對稱時改用這組（也是 SPI0）：讓出另一排，兩半的主控才能接在同一高度的焊盤
+    serial: 4, gnd: [3, 8, 13, 18, 23, 28, 38], link: { 38: 'GND', 39: 'VSYS' }, pass: [3, 4, 5], ball: { MISO: 16, CS: 17, SCK: 18, MOSI: 19 },
+    ball2: { MISO: 0, CS: 1, SCK: 2, MOSI: 3 } } // pass：接口的銅線要從這幾支腳的上方跨過去，不接別的線。 左右對稱時改用這組（也是 SPI0）：讓出另一排，兩半的主控才能接在同一高度的焊盤
 };
 
 const stabOf = () => 0; // Choc V2 沒有適合手工定位板的衛星軸，寬鍵只用一顆軸
@@ -97,6 +97,7 @@ function levels(src, tgt, P) {
   return lv;
 }
 
+const UPRIGHT = 6, cutOf = n => Math.ceil((n.len + 20 + (n.pin && n.kind !== 'link' ? UPRIGHT : 0)) / 10) * 10; // 接主控的那一端往上折，貼著排針多用 6 mm
 const total = m => m.nets.reduce((s, n) => s + n.len, 0), score = ms => ms.reduce((s, m) => s + total(m) + 200 * m.push, 0); // push：放不下而被推離指定位置的距離（mm），先求停在指定位置，再求線短
 // 同一種擺法的不同走線方式：欄線從上緣或下緣出去（ex）、列線往哪一側出去（re）、要繞過按鍵時走哪一邊（via）
 function plans(keys, o) {
@@ -152,8 +153,8 @@ function route(keys, opt = {}) {
   const reserved = new Map();
   if (o.serial) reserved.set(B.serial, '連線');
   if (o.ball) for (const [k, g] of Object.entries(ball)) reserved.set(g, k);
-  const nPin = [...B.left, ...B.right].filter(g => g !== null).length, avail = nPin - reserved.size;
-  if (need > avail) errors.push(`需要 ${need} 支腳（${R} 列 + ${C} 欄${encs.length ? ` + 旋鈕 ${3 * encs.length}` : ''}），${B.name}扣掉預留後只剩 ${avail} 支。` + (need <= nPin - (o.serial ? 1 : 0) ? '關掉軌跡球預留，或' : '') + '減少按鍵欄數。');
+  const nPin = [...B.left, ...B.right].filter(g => g !== null).length, lost = o.serial && B.pass ? B.pass.filter(p => B.left[p - 1] != null && !reserved.has(B.left[p - 1])).length : 0, avail = nPin - reserved.size - lost;
+  if (need > avail) errors.push(`需要 ${need} 支腳（${R} 列 + ${C} 欄${encs.length ? ` + 旋鈕 ${3 * encs.length}` : ''}），${B.name}扣掉預留後只剩 ${avail} 支。` + (o.ball && need <= nPin - (o.serial ? 3 : 0) ? '關掉軌跡球預留，或' : '') + '減少按鍵欄數。');
   if (errors.length) return { errors, R, C };
 
   // o.box：左右對稱時兩半共用的按鍵區外框（u）。kt、kb：不含旋鈕的按鍵上緣與下緣
@@ -362,11 +363,11 @@ function route(keys, opt = {}) {
   // 主控：轉四個方向都可以。先算每個焊盤在 u、v 座標裡的位置
   const side90 = o.usb === 'left' || o.usb === 'right', mw = side90 ? B.h : B.w, mh = side90 ? B.w : B.h, lay = lie !== side90, mu = lie ? mh : mw, mv = lie ? mw : mh; // lay：焊盤排和按鍵區的邊垂直
   const spin = (x, y) => ({ up: [x, y], right: [B.h - y, x], down: [B.w - x, B.h - y], left: [y, B.w - x] })[o.usb], uv = (x, y) => ({ right: [x, y], left: [mw - x, y], top: [mh - y, hand ? mw - x : x], bottom: [y, hand ? mw - x : x] })[sd];
-  const xl = (B.w - B.span) / 2, xr = (B.w + B.span) / 2, pads = [B.left, B.right].flatMap((list, s) => list.map((g, i) => { // 正面看，元件面朝下，左右相反
-    const pin = s ? B.left.length * 2 - i : i + 1, at = spin(!s === !mir ? xr : xl, B.pad0 + i * 2.54), [pu, pv] = uv(...at); return { g, pin, L: !s, i, at, pu, pv, in: spin(!s === !mir ? xr - 1 : xl + 1, B.pad0 + i * 2.54).map((v, k) => v - at[k]), gnd: B.gnd.includes(pin) && !(o.serial && B.link && B.link[pin]) };
+  const xl = (B.w - B.span) / 2, xr = (B.w + B.span) / 2, pads = [B.left, B.right].flatMap((list, s) => list.map((g, i) => { // 正面看，元件面朝前，左右和 Pico 腳位圖相同
+    const pin = s ? B.left.length * 2 - i : i + 1, at = spin(!s === !mir ? xl : xr, B.pad0 + i * 2.54), [pu, pv] = uv(...at); return { g, pin, L: !s, i, at, pu, pv, in: spin(!s === !mir ? xl + 1 : xr - 1, B.pad0 + i * 2.54).map((v, k) => v - at[k]), gnd: B.gnd.includes(pin) && !(o.serial && B.link && B.link[pin]) };
   }));
   const twin = p => !o.twin || (g => g != null && !reserved.has(g))((p.L ? B.right : B.left)[p.i]); // twin：只用左右兩排同一高度都能用的焊盤，兩半的主控接線才會一樣
-  const usable = pads.filter(p => p.gnd ? !o.twin || B.gnd.includes(41 - p.pin) && !(B.link && B.link[41 - p.pin]) : p.g !== null && !reserved.has(p.g) && twin(p));
+  const usable = pads.filter(p => o.serial && B.pass && B.pass.includes(p.pin) ? false : p.gnd ? !o.twin || B.gnd.includes(41 - p.pin) && !(B.link && B.link[41 - p.pin]) : p.g !== null && !reserved.has(p.g) && twin(p));
   const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.usb], z0 = fw(0, 0), dF = fw(...dir).map((v, i) => v - z0[i]); // USB 在 u、v 座標裡朝哪
   let pos = o.pos ?? 0; if (hand) pos = 1 - pos; if (!lie && dF[1] > 0) pos = 1 - pos;
   const v0 = o.at ? b0.v0 + o.at.y : !lie && o.gy != null ? kt + o.gy : lie && o.gx != null ? hs1 * (kw / 2 + o.gx) - mv / 2 : dF[1] ? (free.lo + 1) + (free.hi - free.lo - 2 - mv) * pos : b0.v0 + (b0.v1 - b0.v0 - mv) * pos;
@@ -485,7 +486,7 @@ function route(keys, opt = {}) {
   for (const [x, r] of mids) if (offM(x, r ? H - e : e) > 4.9) hs.push([x, r ? H - e : e]);
   for (let i = hs.length - 1; i > 3; i--) if (offM(...hs[i]) < 4.9 || (!o.box && nets.some(n => n.pts.some((q, j) => j && ptSeg(hs[i], n.pts[j - 1], q) < 2.2 + o.d / 2)))) hs.splice(i, 1); // 有線靠近中間的螺絲孔就不開那個孔
   for (const h of hs) cut.push({ t: 'circle', x: h[0], y: h[1], r: 1.1 - o.kerf, screw: true });
-  for (const [a, b] of B.holes) { const [x, y] = spin(a, b); cut.push({ t: 'circle', x: mx + x, y: my + y, r: 1.05 - o.kerf }); }
+  for (const [a, b] of B.holes) { const [x, y] = spin(a, b); cut.push({ t: 'circle', x: mx + x, y: my + y, r: 1.1 - o.kerf, pico: true }); }
   let box = null;
   if (o.dio === 'bank') { const q = diodes.flatMap(d => d.pts), xs = q.map(v => v[0]), ys = q.map(v => v[1]), px = vert ? 1.5 : 1, py = vert ? 1 : 1.5, x = Math.min(...xs) - px, y = Math.min(...ys) - py; box = { x, y, w: Math.max(...xs) + px - x, h: Math.max(...ys) + py - y, side: vert ? o.bs : outLeft ? 'left' : 'right', bx: bank.bx, by: bank.by, gx: bank.dist - 1 }; }
   const out = { errors, v: o.v, push, vert, mir, even, mids: mids.map(([x, r]) => [x - ox2, r]), ball, W, H, R, C, box, round: o.round, keys: rows.flat(), encs, need, rows, nets, joints, diodes, bank: o.dio === 'bank', cut, mcu, avail, d: o.d, P, block: { x: ox2, y: oy, w: kw, h: kh, top: oy + kt, bot: oy + kb }, geo };
@@ -688,7 +689,7 @@ function dxf(shapes) {
   L.push('0', 'ENDSEC', '0', 'EOF');
   return L.join('\r\n') + '\r\n';
 }
-const plateDxf = m => dxf(m.cut.map(c => ({ ...c, layer: 'CUT' })));
+const plateDxf = m => dxf(laserCut(m).map(c => ({ ...c, layer: 'CUT' })));
 function wireDxf(m) { // 背面視角（鏡像），與焊接時看到的方向一致
   const f = x => m.W - x, s = [m.form ? { t: 'poly', ring: m.form.ring.map(p => [f(p[0]), p[1]]), layer: 'OUTLINE' } : { t: 'rect', x: 0, y: 0, w: m.W, h: m.H, r: 3, layer: 'OUTLINE' }];
   for (const n of m.nets) s.push({ t: 'line', layer: { row: 'ROW', col: 'COL', key: 'KEY', enc: 'ENCODER' }[n.kind], pts: n.pts.map(p => [f(p[0]), p[1]]) });
@@ -810,8 +811,8 @@ async function zipSmall(files) {
 const csvq = v => { v = String(v); if (/^[=+\-@]/.test(v) && !/^-?\d/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 function csv(m) {
   const L = [['線號', '類型', 'Pico 腳號', 'GPIO', '圖面長度 mm', '建議裁切 mm', '鍵上焊點數', '依序焊接的鍵']];
-  for (const i of ordered(m)) { const n = m.nets[i]; L.push([netName(n), KIND[n.kind], n.pin ?? '', netTo(n), n.len.toFixed(0), Math.ceil((n.len + 20) / 10) * 10, n.p === 'G' ? 2 : n.keys.length, n.kind === 'enc' ? netName(n) + (n.p === 'G' ? '（中間腳與按壓腳各一點）' : '') : n.keys.map(k => k.l || '無標籤').join(' ')]); }
-  for (const n of m.lw || []) L.push([netName(n), KIND.link, n.pin, n.id, n.len.toFixed(0), Math.ceil((n.len + 20) / 10) * 10, 0, `接口 ${n.slot} 號腳`]);
+  for (const i of ordered(m)) { const n = m.nets[i]; L.push([netName(n), KIND[n.kind], n.pin ?? '', netTo(n), n.len.toFixed(0), cutOf(n), n.p === 'G' ? 2 : n.keys.length, n.kind === 'enc' ? netName(n) + (n.p === 'G' ? '（中間腳與按壓腳各一點）' : '') : n.keys.map(k => k.l || '無標籤').join(' ')]); }
+  for (const n of m.lw || []) L.push([netName(n), KIND.link, n.pin, n.id, n.len.toFixed(0), cutOf(n), 0, `接口 ${n.slot} 號腳`]);
   return '\ufeff' + L.map(r => r.map(csvq).join(',')).join('\r\n') + '\r\n';
 }
 
