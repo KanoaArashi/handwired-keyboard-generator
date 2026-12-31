@@ -113,12 +113,12 @@ const View3D = (() => {
   }
   // 航插：鎖在定位板背面的立板上，跟著定位板走。局部座標 +Z 朝外，0 是立板的外側面
   function linkParts(m, g) {
-    const c = m.cas, K = c.link, f = c.flip, W = CS.wall, L = new T3.Group(), n = [f ? -K.n[0] : K.n[0], K.n[1]], A = (geom, mat) => { const q = new T3.Mesh(geom.rotateX(Math.PI / 2), mat); q.castShadow = q.receiveShadow = true; L.add(q); return q; }; L.position.set(f ? c.W - K.x : K.x, -c.zc, K.y); L.rotation.y = Math.atan2(n[0], n[1]); g.add(L);
+    const c = m.cas, K = c.link, f = c.flip, W = CS.wall, L = new T3.Group(), n = [f ? -K.n[0] : K.n[0], K.n[1]], A = (geom, mat) => { const q = new T3.Mesh(geom.rotateX(Math.PI / 2), mat); q.castShadow = q.receiveShadow = true; L.add(q); return q; }; const off = LINKS[c.kind].out, cup = LINKS[c.kind].cup + off, flat = LINKS[c.kind].turn; L.position.set((f ? c.W - K.x : K.x) + n[0] * off, -c.zc, K.y + n[1] * off); L.rotation.y = Math.atan2(n[0], n[1]); g.add(L);
     const m8 = c.kind === 'm8', S = m8 ? { fl: 5.6, ft: 1.4, r: 4, tl: 7.5, hole: 2.9, nut: 5.77, body: 3.9, bl: 6, core: 3, pin: LINKS.m8.pin, pr: 0.5 } : { fl: 8, ft: 2, r: 5.95, tl: 5, hole: 4.7, nut: 8.66, body: 5.9, bl: 5, core: 5.2, pin: LINKS.gx.pin, pr: 0.6 }, top = S.ft + S.tl, th = [], N = Math.round(S.tl / 0.5);
     A(m8 ? facet(cyl(S.fl, 0, S.ft, 6)) : cyl(S.fl, 0, S.ft, 40), mats.silver); for (let i = 0; i <= N; i++) th.push(ring(i % 2 ? S.r : S.r - 0.35, 2, 0, S.ft + i * S.tl / N, 40)); A(loft([th]), mats.silver);
     A(loft([[ring(S.r - 0.35, 2, 0, top, 40), ring(S.hole, 2, 0, top, 40)], [ring(S.hole, 2, 0, top, 40), ring(S.hole, 2, 0, S.ft + 1, 40)], [ring(S.hole, 2, 0, S.ft + 1, 40), ring(.001, 2, 0, S.ft + 1, 40)]]), mats.dark);
-    A(facet(cyl(S.nut, -W - 2.8, -W - .15, 6)), mats.silver); A(cyl(S.body, -W - S.bl, 0, 32), mats.silver); A(cyl(S.core, -W - LINKS[c.kind].cup + 3, -W - S.bl, 32), mats.dark);
-    for (const [x, z] of [[-.866, .5], [0, -1], [.866, .5]]) { const p = cyl(S.pr, S.ft + 1, top - 1.2, 12), q = cyl(.95, -W - LINKS[c.kind].cup, -W - LINKS[c.kind].cup + 3, 14); for (const t of [p, q]) t.translate(x * S.pin, 0, z * S.pin); A(p, mats.gold); A(q, mats.gold); }
+    A(facet(cyl(S.nut, -W - 2.8, -W - .15, 6)), mats.silver); A(cyl(S.body, -W - S.bl, 0, 32), mats.silver); A(cyl(S.core, -W - cup + 3, -W - S.bl, 32), mats.dark);
+    for (const [x, z] of [[-.866, .5], [0, -1], [.866, .5]]) { const p = cyl(S.pr, S.ft + 1, top - 1.2, 12), q = cyl(.95, -W - cup, -W - cup + 3, 14); for (const t of [p, q]) t.translate(x * S.pin, 0, z * S.pin * flat); A(p, mats.gold); A(q, mats.gold); }
   }
   // 調整腳：跟著角度伸縮，底座永遠平貼桌面
   function legParts(m, deg) {

@@ -188,7 +188,7 @@ function wireSvg(m, back, only, c) {
 }
 // 接口的插座和三條銅線（最外面一層，跨在其他線上面，所以畫一圈底色）
 function linkSvg(m, f, P, one, c) {
-  const K = m.cas.link, L = LINKS[m.cas.kind], w = wallAt(K), X = p => [m.cas.flip ? m.W - p[0] : p[0], p[1]], box = (...a) => P(w.box(...a).map(X)); let s = `<polygon points="${box(-L.hw, L.hw, .15, 2.65)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.w, L.w, -CS.wall, .15)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.body, L.body, -CS.wall, L.cup)}" fill="${c.cap}" stroke="${c.ink}" stroke-width=".35"/>`;
+  const K = m.cas.link, L = LINKS[m.cas.kind], w = wallAt(K), X = p => [m.cas.flip ? m.W - p[0] : p[0], p[1]], box = (...a) => P(w.box(...a).map(X)); let s = `<polygon points="${box(-L.hw, L.hw, .15, 2.65)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.w, L.w, -CS.wall - L.out, .15)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.body, L.body, -CS.wall - L.out, L.cup)}" fill="${c.cap}" stroke="${c.ink}" stroke-width=".35"/>`;
   const on = n => !one || one.id === n.id; for (const n of m.lw) s += `<g opacity="${on(n) ? 1 : .3}"><polyline points="${P(n.pts)}" fill="none" stroke="${c.plate}" stroke-width="${m.d + .5}" stroke-linejoin="round"/><polyline points="${P(n.pts)}" fill="none" stroke="${c.link}" stroke-width="${one && on(n) ? m.d + .5 : m.d}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${r3(f(n.pts[n.pts.length - 1][0]))}" cy="${r3(n.pts[n.pts.length - 1][1])}" r="${one && on(n) ? 1.7 : 1.25}" fill="${c.tin}" stroke="${c.link}" stroke-width=".4"/></g>`;
   const q = X(w.loc(0, L.cup - 5)); return s + `<text x="${r3(f(q[0]))}" y="${r3(q[1] + .8)}" font-size="2.2" text-anchor="middle" fill="${c.ink}">${m.cas.kind === 'gx' ? 'GX12' : 'M8'}</text>`;
 }
@@ -442,7 +442,7 @@ let bare = false, dims = true, t3d = 0;
 // 外殼的長寬高，寫成一行字
 function sizeText() {
   const c = MS[0].cas && S.set.show3 !== 'nocase' ? MS[0].cas : null, n = c ? '外殼' : '定位板', one = MS.map(m => View3D.sizeOf(m, S.set.show3).map(v => v.toFixed(1))), same = one.length < 2 || one[0].join() === one[1].join(), say = ([l, h, w]) => `長 <b>${l}</b> × 寬 <b>${w}</b> × 高 <b>${h}</b> mm`, cap = View3D.CAP.lift + View3D.CAP.h;
-  const t = [same ? `${n}尺寸${one.length > 1 ? '（每一半）' : ''}：${say(one[0])}。` : `${n}尺寸：左半${say(one[0])}，右半${say(one[1])}。`]; if (c) t.push(`平放時連鍵帽和軟墊總高 ${(c.D + CS.pad + cap).toFixed(1)} mm${c.link ? `，${LINKS[c.kind].name} 插座另外凸出 ${c.kind === 'm8' ? 8.9 : 7} mm` : ''}。`); else t.push('高度算到支撐柱的底。'); return t.join('');
+  const t = [same ? `${n}尺寸${one.length > 1 ? '（每一半）' : ''}：${say(one[0])}。` : `${n}尺寸：左半${say(one[0])}，右半${say(one[1])}。`]; if (c) t.push(`平放時連鍵帽和軟墊總高 ${(c.D + CS.pad + cap).toFixed(1)} mm${c.link ? `，${LINKS[c.kind].name} 插座另外凸出 ${c.kind === 'm8' ? 8.9 : 10} mm` : ''}。`); else t.push('高度算到支撐柱的底。'); return t.join('');
 }
 function draw3(msg) {
   const er = ovl() || MS.flatMap((m, i) => m.errors.length ? [(isSplit() ? half(i) + '：' : '') + m.errors.join(' ')] : []).join(' '); $('symn').hidden = true; $('bare').setAttribute('aria-pressed', bare); $('dims').setAttribute('aria-pressed', dims); $('size3').innerHTML = er ? '' : sizeText(); $('c3').hidden = !!er; $('s7').disabled = !!er;
@@ -456,7 +456,7 @@ function draw3(msg) {
 function caseInfo() {
   const c = M && !M.errors.length && M.cas, one = !isSplit(); $('casebar').hidden = S.set.bcase !== '1'; for (const e of document.querySelectorAll('.cs2')) e.hidden = one; $('feetl').hidden = one || !(c && c.opts.length > 1); if (S.op !== 'case') return;
   if (S.set.bcase !== '1') { $('caset').textContent = '不產生底殼。定位板的支撐柱要立在平面上。'; return; } if (!c) { $('caset').textContent = ''; return; }
-  const deg = +S.set.tilt, lo = Math.max(...MS.filter(m => m.cas).map(m => minTilt(m.cas))), up = c.ears.length && deg >= lo, L = up ? MS.flatMap(m => legsOf(m.cas, deg)) : [], t = [`底殼高 ${c.D.toFixed(1)} mm（不含腳）。`, firmText()];
+  const deg = +S.set.tilt, lo = Math.max(...MS.filter(m => m.cas).map(m => minTilt(m.cas))), up = c.ears.length && deg >= lo, L = up ? MS.flatMap(m => legsOf(m.cas, deg)) : [], t = [`底殼高 ${c.D.toFixed(1)} mm（不含腳）。`, c.kind === 'gx' && c.link ? 'GX12 比外殼高，立板往外凸 3 mm，螺帽上緣從正面的長孔露出來。' : '', firmText()];
   const spot = c.opts.map(p => [...new Set(p.q.map(q => lugSide(q, c)))].join('＋')); $('feet').innerHTML = spot.map((t, i) => `<option value="${i}">${i ? '' : '最穩：'}${t}${spot.indexOf(t) < i ? `（${spot.slice(0, i + 1).filter(q => q === t).length}）` : ''}</option>`).join(''); $('feet').value = String(c.at || 0);
   t.push(`底下 ${c.pads.length + c.flat.length} 個圓槽貼橡膠墊${one ? '' : '，不裝腳座就能平放'}。`);
   if (!one && c.ears.length) t.push(up ? `墊高 ${deg}°：每一半在側壁鎖兩個腳座，裝螺桿長 ${Math.max(...L.map(q => q.bolt))} mm 的 M6 調整腳。後腳伸出 ${L[0].p.toFixed(0)} mm，前腳 ${L[1].p.toFixed(0)} mm。角度可以隨時轉螺桿改，不用重印。` : deg ? `這個尺寸裝上調整腳後最低 ${Math.ceil(lo)}°，現在以平放顯示。` : '現在以平放顯示。'); if (c.at) t.push('腳座換了位置，底殼要重新存檔；定位板不用。'); $('caset').textContent = [...t, ...c.notes].join('');

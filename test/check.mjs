@@ -1,5 +1,5 @@
 // 不需要安裝任何套件：node test/check.mjs。每個範例開一個程序同時跑；只查一個範例：node test/check.mjs split42
-// 用內建範例產生板子，檢查：走線間距、每顆軸的 ①② 有沒有接對線、定位板、底殼、腳座的網格是否封閉、底面鏤空是不是 48%、接口的三條銅線有沒有碰到別人、Pico 的針腳有沒有蓋好、穩固度夠不夠、index.html 是否由目前的原始碼產生
+// 用內建範例產生板子，檢查：走線間距、每顆軸的 ①② 有沒有接對線、定位板、底殼、腳座的網格是否封閉、底面鏤空是不是 48%、接口的三條銅線有沒有碰到別人、Pico 的針腳有沒有蓋好、穩固度夠不夠、外殼有沒有超過 15 mm、航插裝不裝得進去、index.html 是否由目前的原始碼產生
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url), read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const earcut = require('../vendor/earcut.min.js'), Clipper = require('../vendor/clipper.min.js');
-const K = new Function('earcut', 'ClipperLib', ['core', 'tilt', 'kle', 'solid', 'form', 'case', 'strength', 'engine'].map(n => read(`src/${n}.js`)).join('') + ';return { kleImport, build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
+const K = new Function('earcut', 'ClipperLib', ['core', 'tilt', 'kle', 'solid', 'form', 'case', 'strength', 'engine'].map(n => read(`src/${n}.js`)).join('') + ';return { kleImport, build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, wallAt, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
 
 // Choc V2 焊盤座標，取自 kiswitch 的 SW_Kailh_Choc_V2_1.00u.kicad_mod，刻意不用 src/ 裡的常數
 const PAD = [[0, -5.9], [5, -3.8]], ccw = ([x, y]) => [y, -x];
@@ -48,6 +48,16 @@ function hanging(m, s) {
   const c = m.cas, inside = (x, y, r) => { let v = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) v = !v; return v; };
   return s.posts.filter(q => { const xs = q.ring ? q.ring.map(p => p[0]) : q.r ? [q.x - q.r, q.x + q.r] : [q.x, q.x + q.w], ys = q.ring ? q.ring.map(p => p[1]) : q.r ? [q.y - q.r, q.y + q.r] : [q.y, q.y + q.h], x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let on = 0, n = 0; for (let i = .5; i < 6; i++) for (let j = .5; j < 6; j++) { const x = x0 + w * i / 6, y = y0 + h * j / 6; n++; if (!c.floor.holes.some(r => inside(c.flip ? m.W - x : x, y, r))) on++; } return on < .8 * n; }).length;
 }
+// 航插：外殼最多 15 mm 高，插座的本體、螺帽要放得進去，不碰到銅線，焊點從正面看不到。插座的尺寸取自型錄，不用 src/ 裡的常數。[螺帽對角一半, 本體半徑, 焊杯排成的圓的半徑]
+function plugOk(m, plate, floor) {
+  const c = m.cas; if (c.D > 15.001) return `外殼高 ${c.D}`; if (!c.link) return ''; const gx = c.kind === 'gx', [nut, body, cups] = gx ? [8.6, 5.9, 3.5] : [5.77, 4, 2.4], out = gx ? 3 : 0, { loc } = K.wallAt(c.link), P = (t, n) => { const [x, y] = loc(t, n); return [c.flip ? m.W - x : x, y]; };
+  const cache = [new Map(), new Map()], full = (k, t, n, z) => { const key = t.toFixed(3) + '_' + n.toFixed(3); if (!cache[k].has(key)) { const [x, y] = k ? loc(t, n) : P(t, n); cache[k].set(key, k ? solidAt(floor, x, y) : solidAt(plate, m.W - x, m.H - y)); } return cache[k].get(key).filter(v => v < z + .017).length % 2 === 1; }, cyl = (r, a, b, f) => { for (let n = a; n <= b; n += (b - a) / 4) for (const q of [r, r * .6]) for (let i = 0; i < 24; i++) { const h = i * Math.PI / 12, v = f(q * Math.cos(h), n, c.zc + q * Math.sin(h)); if (v) return true; } };
+  const hit = (t, n, z) => full(0, t, n, z) || (z < 15 && n > -3 && full(1, t, n, z)); if (cyl(gx ? 7.9 : 5.4, .2 - out, 2.9 - out, hit)) return '螺帽放不進去'; if (cyl(body, -3 - out, 5.9, hit)) return '插座本體放不進去'; if (c.zc + nut > 16.9) return '螺帽會碰到桌面';
+  let hold = 0; for (let i = 0; i < 24; i++) if (full(0, (body + 1.1) * Math.cos(i * Math.PI / 12), -1.5 - out, c.zc + (body + 1.1) * Math.sin(i * Math.PI / 12))) hold++; if (hold < 15) return '立板夾不住插座';
+  for (let t = -cups; t <= cups; t += cups / 3) for (let n = 6.8; n <= (gx ? 10 : 12); n += .8) if (!full(0, t, n, .7)) return '從正面看得到焊點';
+  const low = 3 + 2 * m.d; for (const w of m.nets) for (let i = 1; i < w.pts.length; i++) { const [a, b] = [w.pts[i - 1], w.pts[i]], k = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .4)); for (let j = 0; j <= k; j++) { const x = a[0] + (b[0] - a[0]) * j / k, y = a[1] + (b[1] - a[1]) * j / k, o = P(0, 0), u = [P(1, 0)[0] - o[0], P(1, 0)[1] - o[1]], v = [P(0, 1)[0] - o[0], P(0, 1)[1] - o[1]], t = Math.abs((x - o[0]) * u[0] + (y - o[1]) * u[1]) - m.d / 2, n = (x - o[0]) * v[0] + (y - o[1]) * v[1] - m.d / 2; if (n > -4 && (t < nut && n < 3 - out || t < body && n < 6)) return '銅線碰到插座'; } }
+  return c.zc - body < low && c.zc - (gx ? 2.2 : 2.35) < low - .01 ? '焊杯碰到銅線' : '';
+}
 // 有轉過的鍵的配列：拇指鍵排成弧線、左右各斜 10 度的一體式、直的 2u 鍵加兩顆斜的鍵
 const turnAt = (k, a, cx, cy, dx = 0) => { const t = a * Math.PI / 180, x = k.x + k.w / 2 - cx, y = k.y + .5 - cy; return { ...k, x: cx + x * Math.cos(t) - y * Math.sin(t) - k.w / 2 + dx, y: cy + x * Math.sin(t) + y * Math.cos(t) - .5, a: +((k.a || 0) + a).toFixed(3) }; };
 const TILT = {
@@ -70,8 +80,8 @@ if (only) for (const name of [only]) for (const w of WAYS) {
   for (const link of split ? ['m8', 'gx'] : ['m8']) { // 底殼：分離式的每塊板兩種接口各做一次
     K.planCase(ms, { on: 1, link, side: 'back' });
     for (const m of ms) {
-      cases++; const c = m.cas, s = K.plateShape(m, 14, m.mcu.usb), hang = c ? hanging(m, s) : 0, q = c && K.caseShape(m, s), top = K.platePrism(K.plateShape(m, 14, m.mcu.usb)), mesh = !!q && q.parts.every(p => closed(p.tri)) && q.lugs.every(l => closed(l.tri)) && closed(top), hold = q ? picoOk(m, top, q.parts[0].tri) : '', parts = !!c && c.pads.length + c.flat.length >= 4 && c.ears.length === (split ? 2 : 0) && !!c.link === split, open = c ? c.floor.open : 0, wires = linkOk(m, split);
-      if (!mesh || !parts || Math.abs(open - .48) > .012 || wires || hang || hold) { fail++; console.log('失敗：底殼', name, link, m.mir ? '右半' : '左半或一體', JSON.stringify(w), { 網格封閉: mesh, 腳座和接口: parts, 底面鏤空: +open.toFixed(3), 接口銅線: wires || '合格', 主控固定: hold || '合格', 懸空的支撐柱: hang }); }
+      cases++; const c = m.cas, s = K.plateShape(m, 14, m.mcu.usb), hang = c ? hanging(m, s) : 0, q = c && K.caseShape(m, s), top = K.platePrism(K.plateShape(m, 14, m.mcu.usb)), mesh = !!q && q.parts.every(p => closed(p.tri)) && q.lugs.every(l => closed(l.tri)) && closed(top), hold = q ? picoOk(m, top, q.parts[0].tri) : '', parts = !!c && c.pads.length + c.flat.length >= 4 && c.ears.length === (split ? 2 : 0) && !!c.link === split, open = c ? c.floor.open : 0, wires = linkOk(m, split), plug = q ? plugOk(m, top, q.parts[0].tri) : '';
+      if (!mesh || !parts || Math.abs(open - .48) > .012 || wires || hang || hold || plug) { fail++; console.log('失敗：底殼', name, link, m.mir ? '右半' : '左半或一體', JSON.stringify(w), { 網格封閉: mesh, 腳座和接口: parts, 底面鏤空: +open.toFixed(3), 接口銅線: wires || '合格', 外殼高度和航插: plug || '合格', 主控固定: hold || '合格', 懸空的支撐柱: hang }); }
     }
   }
   if (w === WAYS[0]) { // 穩固度：太軟會自動補強，內建範例補強後都要合格
