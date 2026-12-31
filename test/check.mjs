@@ -7,14 +7,16 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url), read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const earcut = require('../vendor/earcut.min.js'), Clipper = require('../vendor/clipper.min.js');
-const K = new Function('earcut', 'ClipperLib', ['core', 'kle', 'solid', 'form', 'case', 'strength', 'engine'].map(n => read(`src/${n}.js`)).join('') + ';return { kleImport, build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
+const K = new Function('earcut', 'ClipperLib', ['core', 'tilt', 'kle', 'solid', 'form', 'case', 'strength', 'engine'].map(n => read(`src/${n}.js`)).join('') + ';return { kleImport, build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
 
 // Choc V2 焊盤座標，取自 kiswitch 的 SW_Kailh_Choc_V2_1.00u.kicad_mod，刻意不用 src/ 裡的常數
 const PAD = [[0, -5.9], [5, -3.8]], ccw = ([x, y]) => [y, -x];
 const gap = (c, hx, hy, a, b) => { let m = 99; const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .05)); for (let i = 0; i <= n; i++) m = Math.min(m, Math.hypot(Math.max(0, Math.abs(a[0] + (b[0] - a[0]) * i / n - c[0]) - hx), Math.max(0, Math.abs(a[1] + (b[1] - a[1]) * i / n - c[1]) - hy))); return m; };
 function pins(m) {
-  let bad = 0; const [hx, hy] = m.mir ? [.4, .15] : [.15, .4], wires = [...m.nets, ...(m.bank ? [] : m.diodes)];
+  let bad = 0; const [hx, hy] = m.mir ? [.4, .15] : [.15, .4], all = [...m.nets, ...(m.bank ? [] : m.diodes)];
   for (const k of m.keys) {
+    const t = -(k.sa || 0) * Math.PI / 180, wires = !k.a ? all : all.map(n => ({ id: n.id, pts: n.pts.map(([x, y]) => [k.X + (x - k.X) * Math.cos(t) - (y - k.Y) * Math.sin(t), k.Y + (x - k.X) * Math.sin(t) + (y - k.Y) * Math.cos(t)]) })); // 轉過的軸：把線轉回軸自己的方向來比
+    if (k.a && Math.abs(Math.round((k.sa - k.a) / 90) * 90 - (k.sa - k.a)) > .01) bad++; // 軸只能跟著方孔轉 90 度的倍數
     const on = PAD.map(p => { const [x, y] = m.mir ? p : ccw(p); return wires.map(n => { let g = 99; for (let i = 1; i < n.pts.length; i++) g = Math.min(g, gap([k.X + x, k.Y + y], hx, hy, n.pts[i - 1], n.pts[i])); return [n.id, g]; }).sort((a, b) => a[1] - b[1])[0]; });
     if (on[0][0] === on[1][0] || on.some(o => o[1] > m.d / 2 + .05)) bad++;
   }
@@ -46,11 +48,18 @@ function hanging(m, s) {
   const c = m.cas, inside = (x, y, r) => { let v = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) v = !v; return v; };
   return s.posts.filter(q => { const xs = q.ring ? q.ring.map(p => p[0]) : q.r ? [q.x - q.r, q.x + q.r] : [q.x, q.x + q.w], ys = q.ring ? q.ring.map(p => p[1]) : q.r ? [q.y - q.r, q.y + q.r] : [q.y, q.y + q.h], x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let on = 0, n = 0; for (let i = .5; i < 6; i++) for (let j = .5; j < 6; j++) { const x = x0 + w * i / 6, y = y0 + h * j / 6; n++; if (!c.floor.holes.some(r => inside(c.flip ? m.W - x : x, y, r))) on++; } return on < .8 * n; }).length;
 }
-const only = process.argv[2]; let boards = 0, keys = 0, cases = 0, fail = 0;
+// 有轉過的鍵的配列：拇指鍵排成弧線、左右各斜 10 度的一體式、直的 2u 鍵加兩顆斜的鍵
+const turnAt = (k, a, cx, cy, dx = 0) => { const t = a * Math.PI / 180, x = k.x + k.w / 2 - cx, y = k.y + .5 - cy; return { ...k, x: cx + x * Math.cos(t) - y * Math.sin(t) - k.w / 2 + dx, y: cy + x * Math.sin(t) + y * Math.cos(t) - .5, a: +((k.a || 0) + a).toFixed(3) }; };
+const TILT = {
+  arc42: [0, () => { const ks = K.PRESETS.split42[1](), up = ks.filter(k => k.y <= 3), arc = (l, s, px) => l.map((k, i) => { const a = 14.5 * i, t = a * Math.PI / 180; return { ...k, x: px + s * 4.6 * Math.sin(t) - .5, y: 8.05 - 4.6 * Math.cos(t), w: 1, a: s * a }; }); const T = ks.filter(k => k.y > 3); return [...up, ...arc(T.filter(k => !k.h), 1, 3.6), ...arc(T.filter(k => k.h).reverse(), -1, 9.4)]; }],
+  wing48: [0, () => K.PRESETS.ortho[1]().map(k => k.x < 6 ? turnAt(k, 10, 6, 2) : turnAt(k, -10, 6, 2, 1.2))],
+  tall42: [0, () => K.PRESETS.split42[1]().map(k => { const s = k.h ? -1 : 1; return k.y < 3.1 ? k : k.l === 'Sp' || k.l === 'Ent' ? { ...k, w: 2, a: 90, x: k.x - .5 + s * .2, y: k.y + .75 } : k.l === 'Lo' || k.l === 'Hi' ? { ...k, a: s * 20, y: k.y + .3 } : { ...k, x: k.x - s * .2, y: k.y + .3 }; })],
+};
+const LAY = { ...K.PRESETS, ...TILT }, only = process.argv[2]; let boards = 0, keys = 0, cases = 0, fail = 0;
 const WAYS = [{ side: 'right', pos: 0, bs: 'top' }, { side: 'right', pos: 0 }, { side: 'top', pos: .5, bs: 'top' }];
-if (only && !K.PRESETS[only]) { console.log('沒有這個範例：', only, '。可用：', Object.keys(K.PRESETS).join()); process.exit(1); }
+if (only && !LAY[only]) { console.log('沒有這個範例：', only, '。可用：', Object.keys(LAY).join()); process.exit(1); }
 if (only) for (const name of [only]) for (const w of WAYS) {
-  const ks = K.PRESETS[name][1]().map((k, i) => ({ ...k, id: i })), split = ks.some(k => k.h), o = { board: 'pico', dio: split || w.bs ? 'bank' : 'key', usb: 'up', d: .8, ...w };
+  const ks = LAY[name][1]().map((k, i) => ({ ...k, id: i })), split = ks.some(k => k.h), o = { board: 'pico', dio: split || w.bs ? 'bank' : 'key', usb: 'up', d: .8, ...w };
   const ms = split ? K.buildPair(ks.filter(k => !k.h), ks.filter(k => k.h), { ...o, serial: true }, { ...o, serial: true, ...K.mirrorPos({ usb: 'up', ...w }) }) : [K.build(ks, o)];
   if (ms.some(m => m.errors.length)) { console.log('失敗', name, JSON.stringify(w), ms.flatMap(m => m.errors).join()); fail++; continue; }
   K.fitForm(ms, { fit: 1, bio: w.bs === 'top' });
@@ -71,7 +80,7 @@ if (only) for (const name of [only]) for (const w of WAYS) {
   }
 }
 else { // 大的範例先跑
-  const todo = Object.keys(K.PRESETS).sort((a, b) => K.PRESETS[b][1]().length - K.PRESETS[a][1]().length), run = n => new Promise(r => { let out = ''; const p = spawn(process.execPath, [fileURLToPath(import.meta.url), n], { stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', d => out += d); p.on('close', code => { const m = /^(\d+) 塊板，(\d+) 顆軸，(\d+) 個底殼，(\d+) 項失敗$/m.exec(out); if (m) { boards += +m[1]; keys += +m[2]; cases += +m[3]; fail += +m[4]; } if (!m || code) { if (!m) fail++; console.log(out.trim() || '失敗：' + n + ' 沒有跑完'); } r(); }); });
+  const todo = Object.keys(LAY).sort((a, b) => LAY[b][1]().length - LAY[a][1]().length), run = n => new Promise(r => { let out = ''; const p = spawn(process.execPath, [fileURLToPath(import.meta.url), n], { stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', d => out += d); p.on('close', code => { const m = /^(\d+) 塊板，(\d+) 顆軸，(\d+) 個底殼，(\d+) 項失敗$/m.exec(out); if (m) { boards += +m[1]; keys += +m[2]; cases += +m[3]; fail += +m[4]; } if (!m || code) { if (!m) fail++; console.log(out.trim() || '失敗：' + n + ' 沒有跑完'); } r(); }); });
   await Promise.all(Array.from({ length: Math.max(1, Math.min(4, availableParallelism())) }, async () => { while (todo.length) await run(todo.shift()); }));
 }
 if (!only) { // 左右兩半各有自己的座標，可以重疊。韌體的鍵位圖把兩半畫在一起，不能疊到
@@ -83,9 +92,9 @@ if (!only) { // 匯入 KLE：寬度、斜的鍵、分離式、看不懂的文字
   const one = K.kleImport('["Esc","Q",{w:1.5},"W"],\n[{y:0.5},"!\\n1",{h:2},"Enter"]'), at = l => one.keys.find(k => k.l === l);
   const half = x => `[{r:0,rx:${x},ry:0,y:0},"A","B","C"],[{y:0},"D","E","F"],[{r:${x ? -20 : 20},rx:${x + 1.5},ry:4,y:-0.5,x:-0.5},"Space"]`, two = K.kleImport(`${half(0)},${half(9)}`);
   const bad = ['', 'https://example.com/', '[["A"'].filter(t => { try { K.kleImport(t); return true; } catch { return false; } });
-  const ok = one.keys.length === 5 && !one.split && at('Q').x === 1 && at('W').w === 1.5 && at('1').y === 1.5 && one.info.tall === 1 && two.split && two.keys.length === 14 && two.keys.filter(k => k.h).length === 7 && two.info.turned === 2 && !K.overlaps(two.keys.map((k, i) => ({ ...k, id: i }))).length && !bad.length;
+  const ok = one.keys.length === 5 && !one.split && at('Q').x === 1 && at('W').w === 1.5 && at('1').y === 1.5 && at('Enter').w === 2 && at('Enter').a === 90 && one.info.turned === 1 && two.split && two.keys.length === 14 && two.keys.filter(k => k.h).length === 7 && two.info.turned === 2 && two.keys.filter(k => k.l === 'Space').map(k => k.a).sort().join() === '-20,20' && !K.overlaps(two.keys.map((k, i) => ({ ...k, id: i }))).length && !bad.length;
   if (!ok) { fail++; console.log('失敗：匯入 KLE', JSON.stringify({ one, two, bad })); }
 }
-const page = read('index.html'), stale = ['core', 'kle', 'solid', 'form', 'case', 'strength', 'engine', 'view3d', 'page.ui'].filter(n => !page.includes(read(`src/${n}.js`)));
+const page = read('index.html'), stale = ['core', 'tilt', 'kle', 'solid', 'form', 'case', 'strength', 'engine', 'view3d', 'page.ui'].filter(n => !page.includes(read(`src/${n}.js`)));
 if (stale.length && !only) { fail++; console.log('失敗：index.html 不是最新，請執行 node build.mjs。不一致的檔案：', stale.join()); }
 console.log(`${boards} 塊板，${keys} 顆軸，${cases} 個底殼，${fail} 項失敗`); process.exit(fail ? 1 : 0);

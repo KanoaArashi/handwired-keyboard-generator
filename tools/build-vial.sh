@@ -15,7 +15,7 @@ fi
 # 只接受資料包該有的路徑
 K=$(unzip -Z1 "$Z" | sed -n 's#^keyboards/handwired/\([a-z0-9_]*\)/keyboard.json$#\1#p'); [ -n "$K" ] || { echo "這不是韌體資料包"; exit 1; }
 unzip -Z1 "$Z" | grep -vE "^keyboards/handwired/$K/(keyboard\.json|config\.h|keymaps/(default|vial)/(keymap\.json|vial\.json|config\.h|rules\.mk))$" && { echo "資料包裡有不認得的檔案，停止"; exit 1; }
-rm -rf "keyboards/handwired/$K"; unzip -qo "$Z" -d .
+rm -rf "keyboards/handwired/$K" ".build/obj_handwired_${K}_vial"; unzip -DD -qo "$Z" -d .   # 不沿用上一把同名鍵盤的編譯結果
 one() { make -j"$(nproc)" "handwired/$K:vial" SKIP_GIT=yes $2 > "/tmp/$K$3.log" 2>&1 || { tail -30 "/tmp/$K$3.log"; exit 1; }; cp ".build/handwired_${K}_vial.uf2" "$O/$1"; echo "完成 $O/$1"; }
 if grep -q '"split"' "keyboards/handwired/$K/keyboard.json"; then
   one "左半.uf2" EXTRAFLAGS=-DINIT_EE_HANDS_LEFT l; one "右半.uf2" EXTRAFLAGS=-DINIT_EE_HANDS_RIGHT r

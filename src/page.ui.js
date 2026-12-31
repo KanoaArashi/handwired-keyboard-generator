@@ -56,7 +56,7 @@ function pairUp() {
 function follow(h) {
   if (sym() !== 2) return; const A = halfOf(h), ids = new Set(A.map(k => k.id)); S.keys = S.keys.filter(k => k.h === h || ids.has(k.m));
   for (const k of A) {
-    let t = S.keys.find(q => q.id === k.m); const p = { x: r3(S.ax - k.x - k.w), y: k.y, w: k.w };
+    let t = S.keys.find(q => q.id === k.m); const p = { x: r3(S.ax - k.x - k.w), y: k.y, w: k.w, ...(k.a ? { a: -k.a } : {}) }; if (t && !k.a) delete t.a;
     if (!t) { t = isEnc(k) ? { ...k, tl: [...k.tl], tr: [...k.tr], c: [...k.c] } : { c: [NO], l: '' }; Object.assign(t, { id: S.nid++, m: k.id, h: 1 - h }); k.m = t.id; S.keys.push(t); }
     Object.assign(t, p); if (isEnc(k)) t.dia = k.dia;
   }
@@ -65,11 +65,11 @@ function follow(h) {
 function applySym(base = 0) {
   if (!sym()) return ''; syncPos(base); if (sym() !== 2) return '';
   if (!pairUp()) { const n = h => halfOf(h).length; S.set.sym = '1'; return `左半 ${n(0)} 顆、右半 ${n(1)} 顆，數量不同，鍵位不能鏡射。已改成只有板子對稱。`; }
-  const was = halfOf(1 - base).map(k => [k, k.x, k.y, k.w]); follow(base); const c = was.filter(([k, x, y, w]) => Math.abs(k.x - x) + Math.abs(k.y - y) + Math.abs(k.w - w) > .01).length;
+  const was = halfOf(1 - base).map(k => [k, k.x, k.y, k.w, k.a || 0]); follow(base); const c = was.filter(([k, x, y, w, a]) => Math.abs(k.x - x) + Math.abs(k.y - y) + Math.abs(k.w - w) + Math.abs((k.a || 0) - a) > .01).length;
   return c ? `${['右半', '左半'][base]}有 ${c} 顆鍵移到鏡射的位置。` : '';
 }
 // 依中心位置把鍵分成兩半：找最大的水平空隙，沒有空隙就取正中央
-const assign = () => { const mid = (Math.min(...S.keys.map(k => k.x)) + Math.max(...S.keys.map(k => k.x + k.w))) / 2; S.keys.forEach(k => { k.h = k.x + k.w / 2 < mid ? 0 : 1; }); };
+const assign = () => { const mid = (Math.min(...S.keys.map(k => spanOf(k)[0])) + Math.max(...S.keys.map(k => spanOf(k)[2]))) / 2; S.keys.forEach(k => { k.h = k.x + k.w / 2 < mid ? 0 : 1; }); };
 const snap = () => JSON.stringify({ keys: S.keys, split: S.set.split, sym: S.set.sym, ax: S.ax, mcu: S.mcu, wires: S.wires, dio: S.set.dio });
 const restore = t => { const v = JSON.parse(t); S.keys = v.keys; S.set.split = v.split; S.set.sym = v.sym; S.ax = v.ax; S.mcu = v.mcu; S.wires = v.wires || {}; if (v.dio) S.set.dio = v.dio; nsel = -1; $('klem').textContent = ''; };
 const snapv = () => +S.set.snap, sn = v => Math.round(Math.round(v / snapv()) * snapv() * 1000) / 1000;
@@ -81,7 +81,7 @@ const clampN = (v, a, b, d) => Math.max(a, Math.min(b, num(v) ?? d));
 const caseOpt = (on, level, aid) => ({ on: on && printing() && S.set.bcase === '1', link: S.set.lnk, side: S.set.lnkat, feet: +S.set.feet, level, aid });
 // 穩固度：畫面先出來，停手之後才在背景算。太軟就補強一級再算，最多三級。算過的排列會記住
 const FIRMS = new Map(); let FK = '', firmT = 0, firmJob = null;
-const firmKey = () => { const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, tilt, show3, ...set } = S.set; return JSON.stringify([S.keys.map(k => [k.id, k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set]); };
+const firmKey = () => { const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, tilt, show3, ...set } = S.set; return JSON.stringify([S.keys.map(k => [k.id, k.x, k.y, k.w, k.h, k.t, k.dia, k.a]), S.mcu, S.wires, set]); };
 const boardKey = level => [FK, level, S.set.kerf, S.set.make].join('|');
 const firmEnd = (r, ms, shapes) => { firmJob = null; if (r) { FIRMS.set(FK, r); if (r.level && ms) { MS = ms; ms.forEach((m, i) => SHAPE.set(m, shapes[i])); CKEY = boardKey(r.level); } if (FIRMS.size > 40) FIRMS.delete(FIRMS.keys().next().value); if (r.level) calc(); else MS.forEach((m, i) => { if (m.cas) m.cas.firm = r.firm[i]; }); } for (const f of FW.splice(0)) f(); };
 const firmOpen = () => MS.some(m => m.cas) && !MS.some(m => m.errors.length) && !FIRMS.has(FK), FW = []; // FW：等結果的人
@@ -157,8 +157,8 @@ function wireSvg(m, back, only, c) {
   const f = x => back ? m.W - x : x, P = p => p.map(q => r3(f(q[0])) + ',' + r3(q[1])).join(' ');
   let s = edgeSvg(m, `fill="${c.plate}" stroke="${c.line}" stroke-width=".3"`, f) + (c.win ? c.win(f) : '');
   for (const k of m.keys) {
-    s += `<rect x="${r3(f(k.X) - 7)}" y="${r3(k.Y - 7)}" width="14" height="14" rx=".5" fill="${c.cap}" stroke="${c.line}" stroke-width=".25"/><circle cx="${r3(f(k.X))}" cy="${r3(k.Y)}" r="${SW.post}" fill="${c.plate}"/>`;
-    const [a, b] = m.mir ? SW.leg2 : SW.leg; s += `<path d="M${r3(f(k.X + (m.mir ? -a : a)))} ${r3(k.Y + b)}m-1.2 -1.2l2.4 2.4m0 -2.4l-2.4 2.4" fill="none" stroke="${c.use}" stroke-width=".4" stroke-linecap="round"/>`; // 第三支腳：剪掉。畫在銅線下面，線才不會看起來被切斷
+    s += (k.a ? `<path d="${ringD(sqRing(k.X, k.Y, 14, 14, k.a), f)}" ` : `<rect x="${r3(f(k.X) - 7)}" y="${r3(k.Y - 7)}" width="14" height="14" rx=".5" `) + `fill="${c.cap}" stroke="${c.line}" stroke-width=".25"/><circle cx="${r3(f(k.X))}" cy="${r3(k.Y)}" r="${SW.post}" fill="${c.plate}"/>`;
+    const g = m.mir ? SW.leg2 : SW.leg, [a, b] = turnV(m.mir ? -g[0] : g[0], g[1], k.a ? k.sa : 0); s += `<path d="M${r3(f(k.X + a))} ${r3(k.Y + b)}m-1.2 -1.2l2.4 2.4m0 -2.4l-2.4 2.4" fill="none" stroke="${c.use}" stroke-width=".4" stroke-linecap="round"/>`; // 第三支腳：剪掉。畫在銅線下面，線才不會看起來被切斷
   }
   for (const k of m.encs) { // EC11 本體背面，外圈虛線是旋鈕帽
     s += `<circle cx="${r3(f(k.X))}" cy="${r3(k.Y)}" r="${r3(knobR(k))}" fill="none" stroke="${c.enc}" stroke-width=".3" stroke-dasharray="1.2 .8"/><rect x="${r3(f(k.X) - 6)}" y="${r3(k.Y - 6)}" width="12" height="12" rx=".8" fill="${c.cap}" stroke="${c.enc}" stroke-width=".35"/>`;
@@ -203,7 +203,7 @@ const winSvg = (p, c, f) => `<path d="${[...p.soft, ...(p.cradle ? p.cradle.slot
 function printSvg(m, c) {
   const p = shapeOf(m), st = `stroke="${c.ink}" stroke-width="${c.sw}"`;
   return edgeSvg(m, `fill="${c.plate}" ${st}`) + `<path d="${p.pico.floors.map(q => ringD(q.o)).join('')}" fill="none" stroke="${c.mut}" stroke-width=".3" stroke-dasharray="1 1"/>` + winSvg(p, c) + (p.cradle ? m.diodes.map(d => diodeSvg(d, m, c, x => x, 1)).join('') : '') + postSvg(p, { ...c, mut: c.line }, x => x, .4, ' ')
-    + [...p.holes, ...p.thru].map(h => h.r ? `<circle cx="${r3(h.x)}" cy="${r3(h.y)}" r="${r3(h.r)}" fill="${c.hole}" ${st}/>` : `<rect x="${r3(h.x)}" y="${r3(h.y)}" width="${r3(h.w)}" height="${r3(h.h)}" fill="${c.hole}" ${st}/>`).join('');
+    + [...p.holes, ...p.thru].map(h => h.r ? `<circle cx="${r3(h.x)}" cy="${r3(h.y)}" r="${r3(h.r)}" fill="${c.hole}" ${st}/>` : h.a ? `<path d="${ringD(sqRing(h.x + h.w / 2, h.y + h.h / 2, h.w, h.h, h.a))}" fill="${c.hole}" ${st}/>` : `<rect x="${r3(h.x)}" y="${r3(h.y)}" width="${r3(h.w)}" height="${r3(h.h)}" fill="${c.hole}" ${st}/>`).join('');
 }
 const printing = () => S.set.make === 'print', half = i => isSplit() ? ['左半', '右半'][i] : '定位板';
 // 列印前就能看出來的問題
@@ -366,28 +366,29 @@ function draw() {
     }
     if (!drag) {
       const ps = shown ? PL.map((p, i) => p && { x: p.x + OFF[i] - .7, y: p.y - .7, r: p.x + OFF[i] + p.w, b: p.y + p.h }).filter(Boolean) : [], g = ps.length ? .3 : 1;
-      const xs = [...S.keys.map(at), ...ps.map(p => p.x)], ys = [...S.keys.map(k => k.y), ...ps.map(p => p.y)], a = Math.min(...(ps.length ? [] : [0]), ...xs) - g, b = Math.min(...(ps.length ? [] : [0]), ...ys) - g;
-      S.vb = fitView(`1|${shown}|${isSplit()}`, [a, b, Math.max(8, ...S.keys.map(k => at(k) + k.w), ...ps.map(p => p.r)) + g - a, Math.max(3, ...S.keys.map(k => k.y + 1), ...ps.map(p => p.b)) + g - b]).map(r3);
+      const sp = S.keys.map(k => { const q = spanOf(k), o = OFF[k.h || 0]; return [q[0] + o, q[1], q[2] + o, q[3]]; }), xs = [...sp.map(q => q[0]), ...ps.map(p => p.x)], ys = [...sp.map(q => q[1]), ...ps.map(p => p.y)], a = Math.min(...(ps.length ? [] : [0]), ...xs) - g, b = Math.min(...(ps.length ? [] : [0]), ...ys) - g;
+      S.vb = fitView(`1|${shown}|${isSplit()}`, [a, b, Math.max(8, ...sp.map(q => q[2]), ...ps.map(p => p.r)) + g - a, Math.max(3, ...sp.map(q => q[3]), ...ps.map(p => p.b)) + g - b]).map(r3);
     }
     const [a, b, w, h] = S.vb; st.setAttribute('viewBox', S.vb.join(' '));
     const weak = firmBad(); let s = ''; for (let i = Math.ceil(a); i <= a + w; i++) s += `<path d="M${i} ${b}v${h}" stroke="var(--line)" stroke-width=".01"/>`;
     for (let i = Math.ceil(b); i <= b + h; i++) s += `<path d="M${a} ${i}h${w}" stroke="var(--line)" stroke-width=".01"/>`;
     if (shown) s += PL.map((p, i) => p ? plan(p, i) : '').join('');
     s += S.keys.filter(isEnc).map(k => { const on = k.id === S.sel, r = knobR(k) / U; return `<g class="key" data-k="${k.id}"><circle cx="${r3(at(k) + .5)}" cy="${k.y + .5}" r="${r3(r)}" fill="${on ? 'var(--sel)' : isSplit() && k.h ? 'var(--h1)' : shown ? 'var(--cap)' : 'var(--plate)'}" stroke="${bad.has(k.id) ? 'var(--bad)' : weak.has(k.id) ? 'var(--dio)' : 'var(--enc)'}" stroke-width="${bad.has(k.id) || weak.has(k.id) || on ? .06 : .035}"/><path d="M${r3(at(k) + .5)} ${r3(k.y + .5 - r + .05)}v.14" stroke="var(--enc)" stroke-width=".05"/>${face(k)}</g>`; }).join('');
-    s += S.keys.filter(k => !isEnc(k)).map(k => `<g class="key" data-k="${k.id}"><rect x="${r3(at(k) + .03)}" y="${k.y + .03}" width="${k.w - .06}" height=".94" rx=".14" fill="${k.id === S.sel ? 'var(--sel)' : isSplit() && k.h ? 'var(--h1)' : shown ? 'var(--cap)' : 'var(--plate)'}" stroke="${bad.has(k.id) ? 'var(--bad)' : k.id === S.sel ? 'var(--row)' : weak.has(k.id) ? 'var(--dio)' : 'var(--mut)'}" stroke-width="${bad.has(k.id) || k.id === S.sel ? .05 : weak.has(k.id) ? .07 : .02}"${codeOf(k) === NO ? ' stroke-dasharray=".08 .05"' : ''}/>${face(k)}</g>`).join('');
+    const tm = new Set(team().map(k => k.id)), on = k => tm.has(k.id);
+    s += S.keys.filter(k => !isEnc(k)).map(k => `<g class="key" data-k="${k.id}"${k.a ? ` transform="rotate(${k.a} ${r3(at(k) + k.w / 2)} ${r3(k.y + .5)})"` : ''}><rect x="${r3(at(k) + .03)}" y="${k.y + .03}" width="${k.w - .06}" height=".94" rx=".14" fill="${on(k) ? 'var(--sel)' : isSplit() && k.h ? 'var(--h1)' : shown ? 'var(--cap)' : 'var(--plate)'}" stroke="${bad.has(k.id) ? 'var(--bad)' : on(k) ? 'var(--row)' : weak.has(k.id) ? 'var(--dio)' : 'var(--mut)'}" stroke-width="${bad.has(k.id) || on(k) ? .05 : weak.has(k.id) ? .07 : .02}"${codeOf(k) === NO ? ' stroke-dasharray=".08 .05"' : ''}/>${face(k)}</g>`).join('') + knob();
     st.innerHTML = s; guides();
     const k = S.keys.find(q => q.id === S.sel), mx = Math.min(...S.keys.map(q => q.x)), my = Math.min(...S.keys.map(q => q.y));
-    for (const i of ['kx', 'ky', 'kw', 'del']) $(i).disabled = !k; $('half').hidden = !isSplit(); $('half').disabled = !k || sym() === 2;
+    for (const i of ['kx', 'ky', 'kw', 'del']) $(i).disabled = !k; $('half').hidden = !isSplit(); $('half').disabled = !k || sym() === 2 || tm.size > 1; $('multi').setAttribute('aria-pressed', multi);
     const put = (i, v) => { if (document.activeElement !== $(i)) $(i).value = v; };
-    put('kx', k ? r3(k.x - mx) : ''); put('ky', k ? r3(k.y - my) : ''); if (k && ![...$('kw').options].some(o => +o.value === k.w)) $('kw').add(new Option(k.w + 'u', k.w)); $('kw').value = k ? k.w : '';
-    const en = !!k && isEnc(k); $('kwl').hidden = en; $('ekey').hidden = !k; if (!drag) palette(k);
+    put('kx', k ? r3(k.x - mx) : ''); put('ky', k ? r3(k.y - my) : ''); put('ka', k ? k.a || 0 : ''); if (k && ![...$('kw').options].some(o => +o.value === k.w)) $('kw').add(new Option(k.w + 'u', k.w)); $('kw').value = k ? k.w : '';
+    const en = !!k && isEnc(k); $('kwl').hidden = en; $('kab').hidden = en && tm.size < 2; $('ekey').hidden = !k; if (!drag) palette(k); if (tm.size > 1 && !drag) $('who').textContent = `已選 ${tm.size} 顆，會一起拖、一起轉、一起刪除。點鍵位只改最後點的那一顆。`;
     const nk = S.keys.filter(isEnc).length;
-    const off = S.keys.filter(q => Math.abs(q.w / snapv() - Math.round(q.w / snapv())) > 1e-6);
+    const off = S.keys.filter(q => !q.a && Math.abs(q.w / snapv() - Math.round(q.w / snapv())) > 1e-6);
     if (ov.length) { msg.className = 'bad'; msg.textContent = `有 ${ov.length} 處重疊，紅框處必須移開${ov.flat().some(isEnc) ? '，或把旋鈕帽改小' : ''}。`; }
     else msg.textContent = `${S.keys.length - nk} 顆鍵${nk ? `、${nk} 顆旋鈕` : ''}，沒有重疊。` + (isSplit() ? (sym() ? symText().replace(/：外框、軸孔.*/, '。') : '') + (S.keys.some(q => q.w >= 6) ? '長空白鍵會整顆歸到一半，請改成兩顆短鍵。' : '') : '') + (off.length ? `其中 ${off.length} 顆的寬度不是 ${snapv()}u 的整數倍，旁邊會留下縫。` : '');
     if (!ov.length) {
       const er = MS.map((m, i) => m.errors.length ? `${isSplit() ? ['左半', '右半'][i] : ''}定位板算不出來：${m.errors.join(' ').replace(isSplit() ? '、改成分離式' : '', '')}` : '').filter(Boolean);
-      if (er.length) { msg.className = 'bad'; msg.textContent = er.join(' '); if (!drag) addFix(MS.map((m, h) => /二極體放在/.test(m.errors.join()) ? { h } : null).filter(Boolean)); }
+      if (er.length) { msg.className = 'bad'; msg.textContent = er.join(' '); if (!drag) addFix(MS.map((m, h) => /二極體放在|擠不進|單鍵線/.test(m.errors.join()) ? { h } : null).filter(Boolean)); }
       else msg.textContent += `銅線共 ${copper(MS).toFixed(1)} m。` + (shown ? '' : '定位板 ' + MS.map((m, i) => `${isSplit() ? ['左半', '右半'][i] + ' ' : ''}${m.W.toFixed(1)} × ${m.H.toFixed(1)} mm`).join('，') + '。') + advice() + firmText(true);
       if (!er.length && !drag) wireNote();
     } else msg.textContent += '移開之前，定位板無法計算。';
@@ -399,7 +400,7 @@ function draw() {
   if (S.tab === 2) {
     
     st.innerHTML = (printing() ? printSvg : plateSvg)(M, V) + M.encs.map(k => `<circle cx="${r3(k.X)}" cy="${r3(k.Y)}" r="${r3(knobR(k))}" fill="none" stroke="var(--enc)" stroke-width=".4" stroke-dasharray="1.5 1"/>`).join('');
-    const weak = firmBad(); st.innerHTML += M.keys.map(k => `<rect x="${r3(k.X - k.w * U / 2 + .5)}" y="${r3(k.Y - U / 2 + .5)}" width="${r3(k.w * U - 1)}" height="${r3(U - 1)}" rx="2" fill="none" stroke="var(--${weak.has(k.id) ? 'dio' : 'mut'})" stroke-width="${weak.has(k.id) ? 1.2 : .3}"${weak.has(k.id) ? '' : ' stroke-dasharray="1.2 1"'}/>`).join('') + [...M.keys, ...M.encs].map(k => `<text x="${r3(k.X)}" y="${r3(k.Y + 1.2)}" font-size="3.4" text-anchor="middle" fill="var(--mut)">${esc(k.l || '')}</text>`).join('');
+    const weak = firmBad(); st.innerHTML += M.keys.map(k => `<rect x="${r3(k.X - k.w * U / 2 + .5)}" y="${r3(k.Y - U / 2 + .5)}" width="${r3(k.w * U - 1)}" height="${r3(U - 1)}" rx="2"${k.a ? ` transform="rotate(${k.a} ${r3(k.X)} ${r3(k.Y)})"` : ''} fill="none" stroke="var(--${weak.has(k.id) ? 'dio' : 'mut'})" stroke-width="${weak.has(k.id) ? 1.2 : .3}"${weak.has(k.id) ? '' : ' stroke-dasharray="1.2 1"'}/>`).join('') + [...M.keys, ...M.encs].map(k => `<text x="${r3(k.X)}" y="${r3(k.Y + 1.2)}" font-size="3.4" text-anchor="middle" fill="var(--mut)">${esc(k.l || '')}</text>`).join('');
     const sb = M.keys.filter(k => k.w >= 2).length;
     msg.textContent = `${label() || '定位板'} ${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm${printing() ? `，鏤空 ${(shapeOf(M).open * 100).toFixed(0)}%` : ''}。${isSplit() ? '左右' : ''}銅線共 ${copper(MS).toFixed(1)} m。主控${M.box ? '和二極體排' : ''}可以直接拖曳。`;
     const u = M.mcu; st.innerHTML += `<rect data-mcu="1" style="cursor:move" x="${r3(u.x)}" y="${r3(u.y)}" width="${u.w}" height="${u.h}" rx="1" fill="var(--sel)" fill-opacity=".5" stroke="var(--row)" stroke-width=".5" stroke-dasharray="2 1"/><text x="${r3(u.x + u.w / 2)}" y="${r3(u.y + u.h / 2)}" font-size="3.4" text-anchor="middle" fill="var(--ink)">主控</text>` + bankHit(false); hold(); guides();
@@ -415,7 +416,7 @@ function draw() {
     $('zo').hidden = $('zf').hidden = Z.k <= 1; $('zi').disabled = Z.k >= 8;
     if (wd) { if (FA.length) { msg.className = 'bad'; msg.textContent = `${netName(n)} ${FA[0].t}。`; } else msg.textContent = `${netName(n)} 這個走法可以。圖面長 ${n.len.toFixed(0)} mm。`; }
     else if (!CK) msg.textContent = '';
-    else if (!CK.ok) { msg.className = 'bad'; msg.textContent = '走線不合格，不可照圖焊接：' + (CK.man.length ? CK.man.slice(0, 3).map(q => `${netName(M.nets.find(t => t.id === q.net))} ${q.t}`).join('；') + (CK.man.length > 3 ? `；另外還有 ${CK.man.length - 3} 處` : '') + '。拖開紅圈處，或按「恢復自動」。' : [CK.same && `同層線交叉 ${CK.same} 處`, CK.minJ < CK.need && `線到其他焊點最近 ${CK.minJ.toFixed(1)} mm（需 ${CK.need.toFixed(1)}）`, CK.gap < CK.needGap && `同層線中心距最近 ${CK.gap.toFixed(1)} mm（需 ${CK.needGap.toFixed(1)}）`, CK.minX < 2 && `交叉點離焊點最近 ${CK.minX.toFixed(1)} mm（需 2.0）`].filter(Boolean).join('、') + (M.encs.length ? '。把旋鈕移到最上排，或改用「二極體：集中成一排」。' : '。')); if (!CK.man.length) addFix([{ h: cur() }]); }
+    else if (!CK.ok) { msg.className = 'bad'; msg.textContent = '走線不合格，不可照圖焊接：' + (CK.man.length ? CK.man.slice(0, 3).map(q => `${netName(M.nets.find(t => t.id === q.net))} ${q.t}`).join('；') + (CK.man.length > 3 ? `；另外還有 ${CK.man.length - 3} 處` : '') + '。拖開紅圈處，或按「恢復自動」。' : [stuckNote(M), CK.same && `同層線交叉 ${CK.same} 處`, CK.minJ < CK.need && `線到其他焊點最近 ${CK.minJ.toFixed(1)} mm（需 ${CK.need.toFixed(1)}）`, CK.gap < CK.needGap && `同層線中心距最近 ${CK.gap.toFixed(1)} mm（需 ${CK.needGap.toFixed(1)}）`, CK.minX < 2 && `交叉點離焊點最近 ${CK.minX.toFixed(1)} mm（需 2.0）`].filter(Boolean).join('、') + (M.encs.length ? '。把旋鈕移到最上排，或改用「二極體：集中成一排」。' : '。')); if (!CK.man.length) addFix([{ h: cur() }]); }
     else if (n && !own) msg.textContent = `第 ${order().indexOf(only) + 1} / ${order().length} 條：${label()} ${netName(n)}，接 Pico 第 ${n.pin} 腳，另一頭接${LINKS[M.cas.kind].name} 的 ${n.slot} 號腳。圖面長 ${n.len.toFixed(0)} mm，裁 ${cutmm(n)} mm。最後才焊，走在其他線的上面。走法自動算，不能拖。`;
     else if (n && n.kind === 'key') msg.textContent = `第 ${order().indexOf(only) + 1} / ${order().length} 條：${label()} ${n.id}，從「${n.keys[0].l || '無標籤'}」${far ? '離板上緣較遠' : '靠板上緣'}的軸腳，拉到二極體無色帶端。圖面長 ${n.len.toFixed(0)} mm，裁 ${cutOf(n)} mm。`;
     else if (n && n.kind === 'enc') msg.textContent = `第 ${order().indexOf(only) + 1} / ${order().length} 條：${label()} ${netName(n)}，接 Pico 第 ${n.pin} 腳（${netTo(n)}）。圖面長 ${n.len.toFixed(0)} mm，裁 ${cutOf(n)} mm。${n.p === 'G' ? '焊三支腳的中間腳，再接到按壓開關的一支腳。' : ''}`;
@@ -424,7 +425,7 @@ function draw() {
     $('chk').textContent = CK?.ok ? `${label()}檢查合格：${M.R} 列 × ${M.C} 欄${M.encs.length ? ` + ${M.encs.length} 顆旋鈕` : ''}，用 ${M.need} 支腳，可用 ${M.avail} 支。${M.bank ? `${M.diodes.length} 顆二極體集中成一排，每鍵各有一條單鍵線。` : ''}同層線零交叉；上下層交叉 ${CK.cross} 處，靠漆皮絕緣，離最近焊點 ${CK.minX.toFixed(1)} mm。漆包線共約 ${(mlen(M) / 1000).toFixed(1)} m。` : '';
     if (M.paused && !wd) msg.textContent += ` 有 ${M.paused} 條手動走線因為按鍵、主控或二極體移動而停用，目前用自動走法。移回原位會恢復。`;
     if (sym() && isSplit() && !wd && !n && CK?.ok && MS.length > 1 && !MS.some(m => m.errors.length) && !MS[1].mir) msg.textContent += ' 這個擺法的右半走線放不進鏡射位置，右半的軸體要和左半同方向裝。';
-    $('sdir').textContent = M.mir ? '右上角' : '左上角'; $('slogo').textContent = M.mir ? '上' : '左'; $('sdirh').textContent = isSplit() ? label() + '的' : ''; { const a = M.vert ? '欄線' : '列線', b = M.vert ? '列線' : '欄線'; for (const e of document.querySelectorAll('.chain')) e.textContent = a; for (const e of document.querySelectorAll('.cross')) e.textContent = b; $('kinds').innerHTML = `<span class="k">單鍵線</span>由軸腳接到二極體（只在集中排列時有），<span class="${M.vert ? 'c' : 'r'}">${a}</span>串起二極體色帶端，<span class="${M.vert ? 'r' : 'c'}">${b}</span>接另一支軸腳，<span class="e">旋鈕線</span>每顆旋鈕 4 條，<span class="l">接口線</span>每一半 3 條。點一列可單獨顯示。圖上打紅叉的是要剪掉的第三支腳。`; }
+    $('sdir').textContent = M.mir ? '右上角' : '左上角'; $('slogo').textContent = M.mir ? '上' : '左'; $('sdirh').textContent = isSplit() ? label() + '的' : ''; { const a = M.vert ? '欄線' : '列線', b = M.vert ? '列線' : '欄線'; for (const e of document.querySelectorAll('.chain')) e.textContent = a; for (const e of document.querySelectorAll('.cross')) e.textContent = b; $('kinds').innerHTML = `<span class="k">單鍵線</span>由軸腳接到二極體（只在集中排列時有），<span class="${M.vert ? 'c' : 'r'}">${a}</span>串起二極體色帶端，<span class="${M.vert ? 'r' : 'c'}">${b}</span>接另一支軸腳，<span class="e">旋鈕線</span>每顆旋鈕 4 條，<span class="l">接口線</span>每一半 3 條。點一列可單獨顯示。圖上打紅叉的是要剪掉的第三支腳。${M.keys.some(k => k.a) ? '轉過的鍵，軸要轉到第三支腳對準紅叉的方向再壓進去。' : ''}`; }
     $('sbank').hidden = !M.bank; $('skey').hidden = M.bank; $('slast').start = M.bank ? 10 : 9; { const v = [...new Set([...wires(M).filter(n => n.pin).map(n => n.pin), ...(isSplit() ? LPIN.map(q => q[1]) : [])])].sort((a, b) => a - b); $('spins').textContent = `${label() ? label() + '：' : ''}第 ${v.join('、')} 腳，共 ${v.length} 支`; }
     $('link').hidden = !isSplit(); $('senc').hidden = !M.encs.length;
     $('linkt').textContent = '用 3 條線，左右同腳號相接：第 39 腳 VSYS（供電）、第 38 腳 GND、第 6 腳 GP4（圖上標「連線」，傳資料）。' + (M.cas?.link ? `底殼接口是${LINKS[M.cas.kind].name}：` + LINKW[M.cas.kind].map(([p, , q]) => `第 ${p} 腳接 ${q}`).join('，') + '。' + linkText(M.cas) : '') + '不要用第 36 腳 3V3 互接。同時只插一邊的 USB；插拔這條線之前，先拔 USB。';
@@ -447,7 +448,7 @@ function draw3(msg) {
   const er = ovl() || MS.flatMap((m, i) => m.errors.length ? [(isSplit() ? half(i) + '：' : '') + m.errors.join(' ')] : []).join(' '); $('symn').hidden = true; $('bare').setAttribute('aria-pressed', bare); $('dims').setAttribute('aria-pressed', dims); $('size3').innerHTML = er ? '' : sizeText(); $('c3').hidden = !!er; $('s7').disabled = !!er;
   if (er) { msg.className = 'bad'; msg.textContent = er; return; }
   const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, tilt, show3, ...set } = S.set;
-  const o3 = { canvas: $('c3'), marks: $('c3d'), dims, shape: shapeOf, cap: capc, plate: platec, bare, tilt: +tilt, only: show3, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set, (FIRMS.get(FK) || {}).level || 0]) }, go = () => { try { View3D.show(MS, o3); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
+  const o3 = { canvas: $('c3'), marks: $('c3d'), dims, shape: shapeOf, cap: capc, plate: platec, bare, tilt: +tilt, only: show3, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia, k.a]), S.mcu, S.wires, set, (FIRMS.get(FK) || {}).level || 0]) }, go = () => { try { View3D.show(MS, o3); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
   catch (e) { $('c3').hidden = true; $('s7').disabled = true; msg.className = 'bad'; msg.textContent = '這個瀏覽器開不了 3D 畫面（需要 WebGL）。請換用電腦版 Chrome 或 Edge。'; } };
   clearTimeout(t3d); if (View3D.has(o3.key) || ready3()) go(); else if (!noBack) { msg.textContent = '正在建立 3D 模型，需要幾秒。'; viewLater(0); } else { msg.textContent = '正在建立 3D 模型，需要幾秒。'; t3d = setTimeout(() => { if (S.tab === 4) go(); }, 40); }
 }
@@ -462,7 +463,8 @@ function caseInfo() {
 }
 // 走線不合格的那一半，和一鍵找合格排法的按鈕。手動走線造成的不合格，要回去改那條線
 const badWire = () => MS.map((m, h) => { if (m.errors.length) return null; const c = checked(m); return c.ok ? null : { h, man: c.man.length }; }).filter(Boolean), part2 = h => isSplit() ? ['左半', '右半'][h] : '';
-const badText = b => b.map(q => `${part2(q.h)}走線不合格。${q.man ? '到「3 走線與焊接」拖開紅圈處，或按「恢復自動」。' : ''}`).join('');
+const stuckNote = m => m && m.stuck ? `${m.stuck.map(i => S.keys.find(k => k.id === i)).filter(Boolean).slice(0, 4).map(k => k.l || '沒有功能的鍵').join('、')} 轉過以後銅線繞不過去，把角度改小，或離旁邊的鍵遠一點` : '';
+const badText = b => b.map(q => `${part2(q.h)}走線不合格。${stuckNote(MS[isSplit() ? +q.h : 0]) && stuckNote(MS[isSplit() ? +q.h : 0]) + '。'}${q.man ? '到「3 走線與焊接」拖開紅圈處，或按「恢復自動」。' : ''}`).join('');
 const addFix = b => { const q = b.find(t => !t.man); if (!q) return; const e = document.createElement('button'); e.type = 'button'; e.dataset.fix = q.h; e.textContent = `幫${sym() ? '左右兩半' : part2(q.h) || '我'}找合格的排法`; $('msg').append(' ', e); };
 const wireNote = () => { const b = badWire(); if (!b.length) return; $('msg').className = 'bad'; $('msg').textContent = badText(b); addFix(b); };
 $('msg').addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (!b) return; S.set.cur = b.dataset.fix; S.op = S.set.dio === 'bank' ? 'bank' : 'mcu'; S.sel = null; S.net = -1; refresh(); findBest(); });
@@ -523,6 +525,16 @@ function dragPart(d, e) {
 }
 const refresh = () => { calc(); draw(); keep(); firmLater(); viewLater(); if (note2) { $('symn').textContent = note2; note2 = ''; } if (note) { $('msg').className = 'bad'; $('msg').textContent = '放不下，已退回：' + note; note = ''; } };
 
+// ---- 選好幾顆、轉角度 ----
+let G = new Set(), multi = false; const team = () => { const k = one(); return !k ? [] : G.size > 1 && G.has(k.id) ? S.keys.filter(q => G.has(q.id)) : [k]; };
+const pivot = ks => [0, 1].map(i => ks.reduce((s, k) => s + (i ? k.y + .5 : k.x + k.w / 2), 0) / ks.length); // 一起轉的中心
+const spinKeys = (was, c, d) => { for (const [k, x, y, a] of was) { const q = turnV(x + k.w / 2 - c[0], y + .5 - c[1], d), b = isEnc(k) ? 0 : angOf(a + d); if (was.length > 1) { k.x = r3(c[0] + q[0] - k.w / 2); k.y = r3(c[1] + q[1] - .5); } if (b) k.a = b; else delete k.a; } };
+const wasOf = ks => ks.map(k => [k, k.x, k.y, k.a || 0]), turnBy = d => { const ks = team(); if (d && ks.length) change(() => spinKeys(wasOf(ks), pivot(ks), d)); };
+function knob() { // 選取的鍵右上角的圓點，拖著它轉
+  const ks = team(), k = one(); if (S.tab !== 1 || !k || (isEnc(k) && ks.length < 2) || drag?.k) return ''; let x, y; const o = OFF[k.h || 0];
+  if (ks.length === 1) { const q = turnV(k.w / 2, -.5, k.a || 0); x = at(k) + k.w / 2 + q[0]; y = k.y + .5 + q[1]; } else { const sp = ks.map(spanOf); x = Math.max(...sp.map(q => q[2])) + o; y = Math.min(...sp.map(q => q[1])); if (drag?.rot) [x, y] = drag.at; }
+  return `<g class="rot" data-rot="1" transform="translate(${r3(x)} ${r3(y)})"><circle r=".26" fill="transparent"/><circle r=".13" fill="var(--row)" stroke="var(--cap)" stroke-width=".03"/><path d="M-.055 .03A.065 .065 0 1 1 .02 .062M.02 .062l.035 -.05M.02 .062l-.055 -.02" fill="none" stroke="var(--cap)" stroke-width=".022" stroke-linecap="round"/></g>`;
+}
 const pt = e => { const m = $('stage').getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
 $('stage').addEventListener('pointerdown', e => {
   if (S.tab === 3 && M && !M.errors.length) {
@@ -538,11 +550,13 @@ $('stage').addEventListener('pointerdown', e => {
     if (!one) { drag.vb = $('stage').getAttribute('viewBox').split(' ').map(Number); drag.bx = dispX(m); drag.by = m.block.y; } $('stage').setPointerCapture(e.pointerId); return;
   }
   if (S.tab !== 1) return;
+  if (e.target.closest('[data-rot]')) { document.activeElement?.blur(); const ks = team(), c = pivot(ks), p = pt(e), o = OFF[one().h || 0]; drag = { rot: 1, k0: one(), a0: one().a || 0, was: snap(), pos: wasOf(ks), c, o, t0: Math.atan2(p.y - c[1], p.x - o - c[0]), at: [p.x, p.y], d: 0 }; $('stage').setPointerCapture(e.pointerId); return; }
   const g = e.target.closest('[data-k]');
-  if (!g) { S.sel = null; S.op = ''; draw(); return; } if (S.op !== 'more') S.op = '';
-  document.activeElement?.blur(); const k = S.keys.find(q => q.id === +g.dataset.k); S.sel = k.id; draw(); const p = pt(e); if (isEnc(k)) { const v = (p.x - at(k) - .5) / (knobR(k) / U); S.slot = v < -.3 ? 'tl' : v > .3 ? 'tr' : 'c'; } drag = { k, dx: p.x - at(k), dy: p.y - k.y, ox: k.x, oy: k.y, was: snap() };
+  if (!g) { G = new Set(); S.sel = null; S.op = ''; draw(); return; } if (S.op !== 'more') S.op = '';
+  document.activeElement?.blur(); const k = S.keys.find(q => q.id === +g.dataset.k), add = (multi || e.shiftKey) && one() && one().h === k.h, had = add && team().includes(k); G = new Set(add ? [...team().map(q => q.id), k.id] : team().includes(k) ? team().map(q => q.id) : [k.id]); S.sel = k.id; draw(); const p = pt(e); if (isEnc(k)) { const v = (p.x - at(k) - .5) / (knobR(k) / U); S.slot = v < -.3 ? 'tl' : v > .3 ? 'tr' : 'c'; } drag = { k, dx: p.x - at(k), dy: p.y - k.y, ox: k.x, oy: k.y, was: snap(), pos: wasOf(team()), add, had };
   $('stage').setPointerCapture(e.pointerId); draw();
 });
+const stepOf = ks => ks.some(k => k.a) ? .05 : 0; // 轉過的鍵不在格子上，用 0.05u 微調
 $('stage').addEventListener('pointermove', e => { if (!drag) return;
   if (drag.wire || drag.pan) {
     if (!drag.moved && Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) < 4) return; drag.moved = 1;
@@ -552,13 +566,17 @@ $('stage').addEventListener('pointermove', e => { if (!drag) return;
   if (drag.part) { // 每個畫面只算一次
     const d = drag; if (!d.moved) { if (Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 4) return; d.moved = 1; pin(d.h); d.base = { ...S.mcu[d.h] }; $('stage').classList.add('free'); }
     const go = !d.ev; d.ev = { clientX: e.clientX, clientY: e.clientY }; if (go) requestAnimationFrame(() => { const v = d.ev; d.ev = null; if (drag === d && v) dragPart(d, v); }); return;
-  } const p = pt(e), x = sn(p.x - drag.dx - OFF[drag.k.h || 0]), y = sn(p.y - drag.dy); if (x !== drag.k.x || y !== drag.k.y) { drag.k.x = x; drag.k.y = y; follow(drag.k.h); calc(true); draw(); } });
+  } const p = pt(e);
+  if (drag.rot) { const g = e.shiftKey ? 1 : 5, t = (Math.atan2(p.y - drag.c[1], p.x - drag.o - drag.c[0]) - drag.t0) * 180 / Math.PI, d = r3(Math.round((drag.a0 + t) / g) * g - drag.a0); drag.at = [p.x, p.y]; if (d !== drag.d) { drag.d = d; spinKeys(drag.pos, drag.c, d); follow(drag.k0.h); calc(true); } draw(); $('msg').className = ''; $('msg').textContent = `角度 ${drag.k0.a || 0}°。`; return; }
+  const st = stepOf(drag.pos.map(q => q[0])), go = (v, o) => st || drag.pos.length > 1 ? r3(o + Math.round((v - o) / (st || snapv())) * (st || snapv())) : sn(v), x = go(p.x - drag.dx - OFF[drag.k.h || 0], drag.ox), y = go(p.y - drag.dy, drag.oy); if (x !== drag.k.x || y !== drag.k.y) { for (const [k, a, b] of drag.pos) { k.x = r3(a + x - drag.ox); k.y = r3(b + y - drag.oy); } follow(drag.k.h); calc(true); draw(); } });
 const end = () => { if (!drag) return; const d = drag; if (d.part && d.moved && d.ev) { const v = d.ev; d.ev = null; dragPart(d, v); } drag = null; $('stage').classList.remove('free');
   if (d.wire) { const n = M.nets[S.net]; if (d.moved && d.out) saveWire(n, d.out, n.r, d.was); else { nsel = d.wire === 'nd' ? d.i : -1; draw(); } return; }
   if (d.pan) { if (!d.moved) pick(d.x, d.y); return; }
   if (d.part && !d.moved) { if (S.tab === 3 && pick(fx(d.x), d.y)) return; S.op = d.part; S.sel = null; S.net = -1; S.set.cur = String(isSplit() ? d.h : 0); refresh(); return; }
   if (d.part) { const say = $('msg').textContent; undo.push(d.was); if (undo.length > 100) undo.shift(); redo = []; refresh(); if (S.tab === 2 || (S.tab === 1 && !MS.some(m => m.errors.length))) $('msg').textContent = say; return; }
-  if (d.k.x !== d.ox || d.k.y !== d.oy) { if (sym() !== 2) dropHalf(d.k); follow(d.k.h); undo.push(d.was); redo = []; S.set.preset = ''; } refresh(); };
+  if (d.rot) { if (d.d) { undo.push(d.was); redo = []; S.set.preset = ''; } refresh(); return; }
+  if (d.k.x === d.ox && d.k.y === d.oy) { if (d.had && G.size > 1) { G.delete(d.k.id); S.sel = [...G].pop(); } else if (!d.add) G = new Set([d.k.id]); }
+  if (d.k.x !== d.ox || d.k.y !== d.oy) { if (sym() !== 2 && d.pos.length < 2) dropHalf(d.k); follow(d.k.h); undo.push(d.was); redo = []; S.set.preset = ''; } refresh(); };
 $('stage').addEventListener('pointerup', end); $('stage').addEventListener('pointercancel', end);
 const change = fn => { push(); const h = one()?.h ?? 0; fn(); follow(one()?.h ?? h); S.set.preset = ''; refresh(); };
 addEventListener('keydown', e => {
@@ -573,7 +591,7 @@ addEventListener('keydown', e => {
   if (S.tab !== 1 || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const k = S.keys.find(q => q.id === S.sel), d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $(e.shiftKey ? 'redo' : 'undo').click(); }
-  else if (k && d) { e.preventDefault(); change(() => { k.x = r3(k.x + d[0] * snapv()); k.y = r3(k.y + d[1] * snapv()); }); }
+  else if (k && d) { e.preventDefault(); change(() => { const ks = team(), v = stepOf(ks) || snapv(); for (const q of ks) { q.x = r3(q.x + d[0] * v); q.y = r3(q.y + d[1] * v); } }); }
   else if (k && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); $('del').click(); }
 });
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { S.tab = +b.dataset.t; S.op = ''; FIT = null; refresh(); } });
@@ -598,7 +616,7 @@ for (const a of ['bgx', 'by']) $(a).addEventListener('change', e => { const v = 
 $('b0').addEventListener('click', () => place(c => { Object.assign(c, { bs: 'auto', bx: 0, by: null, bgx: null }); c[lieOf(c) ? 'gy' : 'gx'] = null; }));
 // ---- 自動找最短：每種二極體位置各找一個最省線的主控位置 ----
 let BEST = null;
-const bestKey = () => JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t]), S.set.split, S.set.d, S.set.dio, S.set.ball, S.set.board, sym(), sym() ? 0 : cur()]);
+const bestKey = () => JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.a]), S.set.split, S.set.d, S.set.dio, S.set.ball, S.set.board, sym(), sym() ? 0 : cur()]);
 const asMcu = q => ({ pos: q.pos, side: q.side, usb: q.usb, gx: null, gy: null, bs: q.bs, bx: 0, by: null, bgx: null });
 function tryPos(q, quick) { // 不動到目前的設定，只試算
   const h = cur(), o = i => ({ round: +S.set.round, board: S.set.board, d: +S.set.d, dio: S.set.dio, ball: S.set.ball === '1', serial: isSplit(), ...(i === h ? asMcu(q) : mirrorPos(asMcu(q))) });
@@ -641,7 +659,7 @@ function kleTake(text) {
   push(); S.keys = v.keys.map(k => ({ ...k, id: S.nid++ })); Object.assign(S, { sel: null, lay: 0, net: -1, wires: {}, op: '', mcu: [{ side: 'right', pos: 0, usb: 'up' }, { side: 'left', pos: 0, usb: 'up' }] });
   Object.assign(S.set, { split: v.split ? '1' : '0', dio: v.split ? 'bank' : 'key', cur: '0', preset: '' }); if (S.set.sym === '2' && !(v.split && mirrorFit(halfOf(0), halfOf(1)).same)) S.set.sym = '1'; // 不能鏡射的排列照原樣放
   FIT = null; note2 = applySym(); refresh(); kleOpen(false); $('klet').value = ''; const q = v.info;
-  $('klem').textContent = `匯入 ${v.keys.length} 顆鍵，當成${v.split ? '分離式' : '一體式'}。不對的話，到「其他設定」改「形式」。` + (q.turned ? `${q.turned} 顆斜的鍵已經轉正，因為定位板只能做正的軸孔，請檢查位置。` : '') + (q.tall ? `${q.tall} 顆直的鍵，軸放在正中央，圖上只畫 1u 高。` : '') + (q.knobs ? `${q.knobs} 顆旋鈕沒有匯入，請用「加一顆旋鈕」。` : '') + (q.blank ? `${q.blank} 顆鍵沒有功能，在下面點選，或之後在 Vial 設。` : '');
+  $('klem').textContent = `匯入 ${v.keys.length} 顆鍵，當成${v.split ? '分離式' : '一體式'}。不對的話，到「其他設定」改「形式」。` + (q.turned ? `${q.turned} 顆斜的或直的鍵，照原本的角度放。` : '') + (q.knobs ? `${q.knobs} 顆旋鈕沒有匯入，請用「加一顆旋鈕」。` : '') + (q.blank ? `${q.blank} 顆鍵沒有功能，在下面點選，或之後在 Vial 設。` : '');
 }
 $('klego').addEventListener('click', () => kleTake($('klet').value));
 $('klef').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 1e6) { $('klen').textContent = '檔案太大，不是 KLE 的排列檔。'; return; } kleTake(await f.text()); });
@@ -655,7 +673,7 @@ $('addk').addEventListener('click', () => change(() => { // 預設放在最上�
   while (S.keys.some(q => isEnc(q) && (!isSplit() || q.h === k.h) && Math.abs(q.y - k.y) < 1.5 && Math.abs(q.x - k.x) < 1.5)) k.x = r3(k.x + d * 1.5);
   k.x = r3(k.x); fit([k]); S.keys.push(k); S.sel = k.id; S.slot = 'tl';
 }));
-$('del').addEventListener('click', () => { if (S.sel != null) change(() => { S.keys = S.keys.filter(k => k.id !== S.sel); S.sel = null; }); });
+$('del').addEventListener('click', () => { if (S.sel != null) change(() => { const no = new Set(team().map(k => k.id)); S.keys = S.keys.filter(k => !no.has(k.id)); G = new Set(); S.sel = null; }); });
 const one = () => S.keys.find(k => k.id === S.sel);
 $('ed').addEventListener('change', e => one() && change(() => { one().dia = +e.target.value; }));
 $('er').addEventListener('change', e => { const v = PAIRS[e.target.value]; if (one() && v) change(() => { const k = one(); for (const [q, c] of [['tl', v[1]], ['tr', v[2]]]) { k[q][S.lay] = c; for (let i = 1; i < S.lay; i++) k[q][i] ??= TR; } S.slot = 'c'; }); });
@@ -667,8 +685,10 @@ $('none').addEventListener('click', e => e.detail < 2 && setCode(NO)); $('trns')
 $('half').addEventListener('click', () => one() && change(() => { // 換過去的位置已經有鍵，就排到那一半的內側
   const k = one(); k.h = k.h ? 0 : 1; const o = halfOf(k.h).filter(q => q !== k), g = isEnc(k) ? .5 : 0; if (o.length && overlaps([...o, k]).length > overlaps(o).length) k.x = r3(k.h ? Math.min(...o.map(q => q.x)) - k.w - g : Math.max(...o.map(q => q.x + q.w)) + g);
 }));
-$('kw').addEventListener('change', e => one() && change(() => { one().w = +e.target.value; }));
-for (const [i, a] of [['kx', 'x'], ['ky', 'y']]) $(i).addEventListener('change', e => { const v = num(e.target.value), k = one(); if (k && v !== null) { const m = Math.min(...S.keys.map(q => q[a])); change(() => { k[a] = r3(m + sn(v)); if (isEnc(k) && sym() !== 2) dropHalf(k); }); e.target.value = r3(k[a] - Math.min(...S.keys.map(q => q[a]))); } });
+$('kw').addEventListener('change', e => one() && change(() => { const k = one(), w = +e.target.value; if (k.a) k.x = r3(k.x + (k.w - w) / 2); k.w = w; }));
+$('ka').addEventListener('change', e => { const v = num(e.target.value), k = one(); if (k && v !== null) turnBy(r3(angOf(v) - (k.a || 0))); e.target.value = one()?.a || 0; });
+$('kl').addEventListener('click', () => turnBy(-15)); $('kr').addEventListener('click', () => turnBy(15)); $('multi').addEventListener('click', () => { multi = !multi; if (!multi && one()) G = new Set([S.sel]); draw(); });
+for (const [i, a] of [['kx', 'x'], ['ky', 'y']]) $(i).addEventListener('change', e => { const v = num(e.target.value), k = one(); if (k && v !== null) { const m = Math.min(...S.keys.map(q => q[a])); change(() => { k[a] = r3(m + (k.a ? r3(v) : sn(v))); if (isEnc(k) && sym() !== 2) dropHalf(k); }); e.target.value = r3(k[a] - Math.min(...S.keys.map(q => q[a]))); } });
 const hist = (a, b) => { if (!a.length) return; b.push(snap()); restore(a.pop()); S.sel = null; S.set.preset = ''; if (S.set.split !== '1') S.set.cur = '0'; refresh(); };
 $('undo').addEventListener('click', () => hist(undo, redo)); $('redo').addEventListener('click', () => hist(redo, undo));
 $('wdel').addEventListener('click', () => { const n = M.nets[S.net], ns = n && nodes(M, n); if (!ns || !ns[nsel] || ns[nsel].f) return; ns.splice(nsel, 1); nsel = -1; saveWire(n, ns, n.r); });
@@ -709,7 +729,7 @@ function start(d) {
   let v = d && d.keys ? d : null;
   if (!v) try { v = JSON.parse(localStorage.getItem('hw-kb-2')); } catch (e) {}
   if (!v) try { const o = JSON.parse(localStorage.getItem('hw-kb-1')); if (o && Array.isArray(o.keys)) v = { keys: o.keys, nid: o.nid, set: { snap: o.set?.snap || '0.25', kerf: o.set?.kerf || '0', split: '0', board: 'pico', preset: o.set?.preset || '' } }; } catch (e) {}
-  if (v && Array.isArray(v.keys)) { v.keys.forEach(k => { k.h = k.h || 0; }); fit(v.keys); v.lay = LT.includes(v.lay) ? v.lay : 0; if (!CATS.some(c => c[0] === v.cat)) v.cat = 'abc'; }
+  if (v && Array.isArray(v.keys)) { v.keys.forEach(k => { k.h = k.h || 0; if (k.a != null && !(k.a = angOf(k.a))) delete k.a; }); fit(v.keys); v.lay = LT.includes(v.lay) ? v.lay : 0; if (!CATS.some(c => c[0] === v.cat)) v.cat = 'abc'; }
   if (v && v.set && !v.set.dio) { v.set.dio = v.set.split === '1' ? 'bank' : 'key'; v.set.d = '1'; }
   if (v) v.wires = v.wires || {};
   if (v) v.op = ''; if (v && v.set) { v.set.board = 'pico'; if (!LINKS[v.set.lnk]) delete v.set.lnk; delete v.set.cbw; delete v.set.cbl; } // 目前只開放 Pico，舊存檔一併轉換；接口只剩兩種航插

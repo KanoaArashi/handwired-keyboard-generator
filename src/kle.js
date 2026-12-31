@@ -52,43 +52,30 @@ function kleCode(t, pad) {
 }
 // 主程式：回傳可以直接放進產生器的鍵，和要告訴使用者的事
 function kleImport(text) {
-  const all = kleKeys(kleRead(text)), rc = /^\d+,\d+$/, info = { turned: 0, tall: 0, knobs: 0, blank: 0 };
+  const all = kleKeys(kleRead(text)), rc = /^\d+,\d+$/, info = { turned: 0, knobs: 0, blank: 0 };
   const knob = all.filter(k => k.t[9] === 'e'); info.knobs = new Set(knob.map(k => k.t[0].split(',')[0])).size;
   let ks = all.filter(k => !k.d && k.t[9] !== 'e' && !(rc.test(k.t[0]) && /^\d+,[1-9]\d*$/.test(k.t[3] || ''))); // VIA 的其他排法選項只留第一種
   if (!ks.length) throw new Error('裡面沒有按鍵'); if (ks.length > 200) throw new Error(`有 ${ks.length} 顆鍵，超過 200 顆，請先拆開`);
   const arrow = ks.some(k => k.t.some(t => kleText(t) === '⇩')); if (arrow) ks = ks.map(k => ({ ...k, t: k.t.map(t => kleText(t) === '⇧' ? '↑' : t) }));
-  const num = ks.find(k => k.r === 0 && k.t.some(q => KLEW[kleText(q).toLowerCase()] === 'KC_NUM')), out = [], G = new Map(), clean = v => Math.round(v * 1000) / 1000;
+  const num = ks.find(k => k.r === 0 && k.t.some(q => KLEW[kleText(q).toLowerCase()] === 'KC_NUM')), out = [], clean = v => Math.round(v * 1000) / 1000;
   for (const k of ks) {
     const a = k.r * Math.PI / 180, q = ((k.r % 180) + 180) % 180, mx = k.x + k.w / 2, my = k.y + k.h / 2, cx = k.rx + Math.cos(a) * (mx - k.rx) - Math.sin(a) * (my - k.ry), cy = k.ry + Math.sin(a) * (mx - k.rx) + Math.cos(a) * (my - k.ry);
-    const flip = Math.abs(q - 90) < .01, w = flip ? k.h : k.w, h = flip ? k.w : k.h, pad = num && k.r === 0 && k.x > num.x - .01 && k.x < num.x + 3.99 && k.y > num.y - .01, code = kleCode(k.t.map(t => rc.test(t) ? '' : t), pad), raw = k.t.map(kleText).find(t => t && !rc.test(t)) || '';
-    if (h > 1.01) info.tall++; const e = { cx, cy, w, c: [code], raw }; out.push(e); // 直的鍵：軸在正中央，鍵帽寬度照原本
-    if (q > .01 && q < 179.99 && !flip) { info.turned++; const id = q > 90 ? q - 180 : q; e.r = id * Math.PI / 180; const g = clean(id); G.set(g, [...(G.get(g) || []), e]); }
+    const up = k.h > 1.01 && k.h > k.w + .01, w = up ? k.h : k.w, a0 = angOf(q + (up ? 90 : 0)), z = w === 1 ? angOf(a0) % 90 : a0, tilt = r3(w === 1 && z > 45 ? z - 90 : w === 1 && z <= -45 ? z + 90 : z), pad = num && k.r === 0 && k.x > num.x - .01 && k.x < num.x + 3.99 && k.y > num.y - .01, code = kleCode(k.t.map(t => rc.test(t) ? '' : t), pad), raw = k.t.map(kleText).find(t => t && !rc.test(t)) || '';
+    if (tilt) info.turned++; out.push({ cx, cy, w, a: tilt, c: [code], raw }); // 直的鍵：當成轉 90° 的寬鍵
   }
-  // 斜的鍵轉正：同一個角度的鍵當成一塊，繞自己的中心轉回來，塊裡面的間距不變。放回去會碰到別的鍵，就移到最近的空位。右邊的塊用鏡射座標算，左右才會對稱
-  const still = out.filter(k => !k.r), lo = Math.min(...out.map(k => k.cx - k.w / 2)), hi = Math.max(...out.map(k => k.cx + k.w / 2)), A = (lo + hi) / 2, x0 = still.length ? Math.min(...still.map(k => k.cx - k.w / 2)) : lo, y0 = still.length ? Math.min(...still.map(k => k.cy)) : Math.min(...out.map(k => k.cy));
-  const hit = (a, b) => Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 - .001 && Math.abs(a.cy - b.cy) < .999, sr = still.filter(k => k.cx > A).map(k => k.cx + k.w / 2), e1 = sr.length ? Math.max(...sr) : x0 + Math.round((hi - lo) * 4) / 4, blocks = [];
-  for (const g of G.values()) { const L = g.filter(k => k.cx < A - .01), R = g.filter(k => k.cx > A + .01), C = g.filter(k => Math.abs(k.cx - A) <= .01); for (const b of [L, R, C]) if (b.length) blocks.push(b); }
-  blocks.sort((a, b) => b.length - a.length || Math.abs(a[0].r) - Math.abs(b[0].r) || a[0].cx - b[0].cx); const done = [...still];
-  for (const b of blocks) {
-    const n = b.length, ox = b.reduce((s, k) => s + k.cx, 0) / n, oy = b.reduce((s, k) => s + k.cy, 0) / n, c = Math.cos(-b[0].r), s = Math.sin(-b[0].r), side = Math.abs(ox - A) <= .01 ? 0 : ox < A ? -1 : 1, m = side > 0 ? -1 : 1;
-    for (const k of b) { const dx = k.cx - ox, dy = k.cy - oy; k.cx = ox + dx * c - dy * s; k.cy = oy + dx * s + dy * c; }
-    const f = b.reduce((p, k) => k.cy < p.cy - .01 || (Math.abs(k.cy - p.cy) < .01 && m * k.cx < m * p.cx) ? k : p), e0 = side > 0 ? e1 : x0, u = m * (f.cx - m * f.w / 2 - e0), gx = m * (Math.round(u * 4) / 4 - u), gy = Math.round((f.cy - y0) * 4) / 4 - (f.cy - y0), tries = []; // 對齊 0.25u
-    for (let i = -16; i <= 16; i++) for (let j = -12; j <= 12; j++) tries.push([gx + m * i / 4, gy + j / 4, i, j]);
-    tries.sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1]) || q[3] - p[3] || p[2] - q[2]);
-    const t = tries.find(([dx, dy]) => b.every(k => { const z = { cx: k.cx + dx, cy: k.cy + dy, w: k.w }; return (!side || side * (z.cx - A) >= z.w / 2 - .001) && !done.some(q => hit(z, q)); })) || tries[0];
-    for (const k of b) { k.cx += t[0]; k.cy += t[1]; done.push(k); }
-  }
+  const box = k => spanOf({ x: k.cx - k.w / 2, y: k.cy - .5, w: k.w, a: k.a });
   // 分離式：相鄰的鍵連成一群，最大的兩群左右分開 0.7u 以上，而且各有四分之一以上的鍵
-  const id = out.map((_, i) => i), root = i => id[i] === i ? i : id[i] = root(id[i]);
-  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) { const a = out[i], b = out[j]; if (Math.hypot(Math.max(0, Math.abs(a.cx - b.cx) - (a.w + b.w) / 2), Math.max(0, Math.abs(a.cy - b.cy) - 1)) < .7) id[root(i)] = root(j); }
-  const grp = Object.values(out.reduce((o, k, i) => { (o[root(i)] ??= []).push(k); return o; }, {})).sort((a, b) => b.length - a.length), mid = g => g.reduce((s, k) => s + k.cx, 0) / g.length, midy = g => g.reduce((s, k) => s + k.cy, 0) / g.length;
-  const split = grp.length > 1 && grp[1].length >= out.length / 4 && Math.abs(mid(grp[0]) - mid(grp[1])) > Math.abs(midy(grp[0]) - midy(grp[1])) * 2;
-  if (split) { const [L, R] = mid(grp[0]) < mid(grp[1]) ? grp : [grp[1], grp[0]], far = (k, g) => Math.min(...g.map(q => Math.hypot(k.cx - q.cx, k.cy - q.cy))); for (const g of grp) for (const k of g) k.h = g === L ? 0 : g === R ? 1 : far(k, L) <= far(k, R) ? 0 : 1; }
+  const key = k => ({ x: k.cx - k.w / 2, y: k.cy - .5, w: k.w, a: k.a }), mean = (g, f) => g.reduce((s, k) => s + k[f], 0) / g.length, near = out.map((a, i) => out.slice(0, i).map(b => capGap(key(a), key(b))));
+  const halves = lim => {
+    const id = out.map((_, i) => i), root = i => id[i] === i ? i : id[i] = root(id[i]); near.forEach((r, i) => r.forEach((d, j) => { if (d < lim) id[root(i)] = root(j); }));
+    const g = Object.values(out.reduce((o, k, i) => { (o[root(i)] ??= []).push(k); return o; }, {})).sort((a, b) => b.length - a.length); return g.length > 1 && g[1].length >= out.length / 4 && Math.abs(mean(g[0], 'cx') - mean(g[1], 'cx')) > Math.abs(mean(g[0], 'cy') - mean(g[1], 'cy')) * 2 ? g : null;
+  }, grp = halves(.7) || (info.turned ? halves(.2) : null), split = !!grp; // 拇指區轉過的配列，兩半在中間靠得很近
+  if (split) { const [L, R] = mean(grp[0], 'cx') < mean(grp[1], 'cx') ? grp : [grp[1], grp[0]], far = (k, g) => Math.min(...g.map(q => Math.hypot(k.cx - q.cx, k.cy - q.cy))); for (const g of grp) for (const k of g) k.h = g === L ? 0 : g === R ? 1 : far(k, L) <= far(k, R) ? 0 : 1; }
   // 重複的修飾鍵，右邊那顆用右側版本；Fn 用還沒用到的圖層
   const sorted = [...out].sort((a, b) => a.cx - b.cx), has = c => out.some(k => k.c[0] === c);
   for (const c of ['KC_LSFT', 'KC_LCTL', 'KC_LALT', 'KC_LGUI']) if (!has(c.replace('_L', '_R'))) sorted.filter(k => k.c[0] === c).slice(1).forEach(k => { k.c[0] = c.replace('_L', '_R'); });
   const low = Math.max(...out.map(k => k.cy)); if (!has('KC_SPC')) out.filter(k => k.c[0] === NO && !k.raw && k.w >= 1.99 && k.cy > low - 1.6).forEach(k => { k.c[0] = 'KC_SPC'; });
   const fn = has('MO(1)') ? 'MO(3)' : 'MO(1)'; for (const k of out) if (k.c[0] === 'fn') k.c[0] = fn;
-  const minX = Math.min(...out.map(k => k.cx - k.w / 2)), minY = Math.min(...out.map(k => k.cy)); info.blank = out.filter(k => k.c[0] === NO).length;
-  return { split, info, keys: out.map(k => ({ x: clean(k.cx - k.w / 2 - minX), y: clean(k.cy - minY), w: clean(k.w), h: split ? k.h : 0, l: lab(k.c[0]), c: [k.c[0]], ...(k.c[0] === NO && k.raw ? { o: k.raw.slice(0, 20) } : {}) })) };
+  const minX = Math.min(...out.map(k => box(k)[0])), minY = Math.min(...out.map(k => box(k)[1])); info.blank = out.filter(k => k.c[0] === NO).length;
+  return { split, info, keys: out.map(k => ({ x: clean(k.cx - k.w / 2 - minX), y: clean(k.cy - .5 - minY), w: clean(k.w), ...(k.a ? { a: k.a } : {}), h: split ? k.h : 0, l: lab(k.c[0]), c: [k.c[0]], ...(k.c[0] === NO && k.raw ? { o: k.raw.slice(0, 20) } : {}) })) };
 }

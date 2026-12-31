@@ -114,9 +114,9 @@ function skirt(at, hole, prof, tri) {
 // shape：{ W, H, holes: [貫穿孔（圈或圓）], thru: [只有貫穿、背面不加大的圓孔], pockets: [背面挖空的矩形], pico: picoShape 的結果 }
 function platePrism(p, T = THICK) {
   const posts = (p.posts || []).map(q => ({ o: q.ring ? q.ring : q.r ? circRing(q.x, q.y, q.r) : softRing(rectRing(q.x, q.y, q.w, q.h), 0, 0.8), h: q.hole })), wins = p.wins || p.windows || [], prof = PROF[p.edge || 'flat'], winAt = (w, e) => p.wins ? grown(w, e) : softRing(w, e, SOFT), bolt = new Set(posts.map(q => q.h).filter(Boolean)), Z = TALL;
-  const f = r => r.map(([x, y]) => [p.W - x, p.H - y]), tri = [], grow = (h, e) => f(h.r ? circRing(h.x, h.y, h.r + e) : rectRing(h.x - e, h.y - e, h.w + 2 * e, h.h + 2 * e));
+  const f = r => r.map(([x, y]) => [p.W - x, p.H - y]), tri = [], grow = (h, e) => f(h.r ? circRing(h.x, h.y, h.r + e) : h.a ? sqRing(h.x + h.w / 2, h.y + h.h / 2, h.w + 2 * e, h.h + 2 * e, h.a) : rectRing(h.x - e, h.y - e, h.w + 2 * e, h.h + 2 * e));
   const cr = p.cradle && cradleMesh(p.cradle, T), turnP = ([x, y, z]) => [p.W - x, p.H - y, z], cut = cr ? [f(cr.ring)] : []; if (cr) tri.push(...cr.tri.map(t => t.map(turnP)));
-  const all = [...p.holes, ...p.thru], loops = unionRects(p.pockets).map(f), big = loops.filter(l => area2(l) > 0), isle = loops.filter(l => area2(l) <= 0);
+  const all = [...p.holes, ...p.thru], loops = pocketLoops(p.pockets).map(f), big = loops.filter(l => area2(l) > 0), isle = loops.filter(l => area2(l) <= 0);
   const pi = p.pico, base = pi ? pi.o1 : p.ring || frameRing(p.W, p.H, 3, 0), o2 = pi ? pi.o2 : [{ o: base, hs: [] }], soften = (r, e, k) => { if (!e) return f(r); if (!pi) return f(grown(r, k * e)); const n = r.length, sharp = r.filter((q, i) => { const a = r[(i + n - 1) % n], b = r[(i + 1) % n], t = Math.atan2(b[1] - q[1], b[0] - q[0]) - Math.atan2(q[1] - a[1], q[0] - a[0]); return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))) > 0.6; }), at = r.map(q => Math.min(...pi.heads.map(h => Math.hypot(q[0] - h[0], q[1] - h[1])), ...sharp.map(h => Math.hypot(q[0] - h[0], q[1] - h[1]) + 2.1))); return f(grownBy(r, i => k * Math.min(e, Math.max(0, (at[i] - 2) * 0.25)))); }, outAt = e => soften(base, e, -1), ins = pi ? pi.ins : []; // 螺絲頭壓著的地方不磨圓，尖角附近只磨一點點
   fillRing(outAt(prof[0][1]), [...all.map(h => grow(h, EASE)), ...wins.map(w => f(winAt(w, prof[0][1]))), ...ins.map(r => soften(r, prof[0][1], 1)), ...cut], 0, false, tri); for (const r of ins) skirt(e => soften(r, e, 1), true, prof, tri); skirt(outAt, false, prof, tri);
   for (const h of all) { const a = grow(h, EASE), b = grow(h, 0); wallRing(a, true, 0, FOOT, tri); fillRing(a, [b], FOOT, false, tri); }
@@ -150,7 +150,9 @@ function windowsOf(W, H, solids) {
   }
   return [];
 }
-const pocketOf = k => isEnc(k) ? { x: k.X - 8, y: k.Y - 9.2, w: 16, h: 18 } : k.s ? { x: k.X - k.s - 4.9, y: k.Y - 8, w: 2 * k.s + 9.8, h: 17.5 } : { x: k.X - 8, y: k.Y - 8, w: 16, h: 16 };
+const pocketLoops = l => l.some(q => q.ring) ? clip('or', l.map(q => turn(q.ring || rr(q)))) : unionRects(l);
+// 轉過的鍵：x、y、w、h 是佔的範圍，ring 是真正的形狀
+const pocketOf = k => k.a ? (ring => ({ ...rr2(ring), ring, a: k.a, X: k.X, Y: k.Y }))(sqRing(k.X, k.Y, 16, 16, k.a)) : isEnc(k) ? { x: k.X - 8, y: k.Y - 9.2, w: 16, h: 18 } : k.s ? { x: k.X - k.s - 4.9, y: k.Y - 8, w: 2 * k.s + 9.8, h: 17.5 } : { x: k.X - 8, y: k.Y - 8, w: 16, h: 16 };
 // Pico 的固定：元件面朝正面貼在板背，中間開窗露出電路板，兩排針腳藏在窗框後面的凹槽裡，四顆 M2 螺絲從正面穿過 Pico 自己的四個孔，背面鎖螺帽
 // 座標 [橫, 縱]，原點在電路板中心，縱從 USB 那端往另一端。win、winY：窗的半寬、半長；usb：USB 座的槽半寬；rail：針腳凹槽的範圍；boss：兩端鎖螺絲的實心座從哪裡開始；hx、hy：螺絲孔；tip：排針頂端離定位板正面；nut：螺帽對邊
 const PICO = { win: 6.8, winY: 21.1, usb: 4.1, rail: [7.3, 10.8], boss: 21.3, hx: 5.7, hy: 23.5, r: 1.1, tip: 9.8, nut: 4, nutH: 1.6, head: 1.9 };
@@ -214,7 +216,7 @@ function postsOf(m, thru, notch, cradle) {
     return !lines.some(l => l.x0 < r.x + r.w && l.x1 > r.x && l.y0 < r.y + r.h && l.y1 > r.y && (inRing(l.a, k) || k.some((q, i) => segHit(l.a, l.b, q, k[(i + 1) % k.length]) || ptSeg(q, l.a, l.b) < l.e || Math.min(ptSeg(l.a, q, k[(i + 1) % k.length]), ptSeg(l.b, q, k[(i + 1) % k.length])) < l.e)));
   };
   // 牆：相鄰兩鍵背面挖空之間剩下的實心條。v 為真是左右相鄰（直的牆），否則上下相鄰（橫的牆）
-  const P = m.keys.map(k => ({ k, ...pocketOf(k) })), walls = v => { const [s, t, l, w] = v ? ['x', 'y', 'w', 'h'] : ['y', 'x', 'h', 'w'], mid = k => v ? k.Y : k.X; return P.flatMap(a => {
+  const P = m.keys.filter(k => !k.a).map(k => ({ k, ...pocketOf(k) })), walls = v => { const [s, t, l, w] = v ? ['x', 'y', 'w', 'h'] : ['y', 'x', 'h', 'w'], mid = k => v ? k.Y : k.X; return P.flatMap(a => {
     const face = (b, up) => { const g = up ? b[s] - a[s] - a[l] : a[s] - b[s] - b[l], o = Math.min(a[t] + a[w], b[t] + b[w]) - Math.max(a[t], b[t]); return g > -1 && g < 9 && o > PW - 1; }, next = P.filter(b => b !== a && face(b, 1)), wall = [];
     for (const b of next) { const g = b[s] - a[s] - a[l], lo = Math.max(a[t], b[t]), hi = Math.min(a[t] + a[w], b[t] + b[w]); if (g > 2.2) wall.push({ s0: a[s] + a[l], g, lo, hi, c: (mid(a.k) + mid(b.k)) / 2, ks: [a.k, b.k] }); }
     if (!next.length) wall.push({ s0: a[s] + a[l], g: WALL, lo: a[t], hi: a[t] + a[w], c: mid(a.k), ks: [a.k] }); if (!P.some(b => b !== a && face(b, 0))) wall.push({ s0: a[s] - WALL, g: WALL, lo: a[t], hi: a[t] + a[w], c: mid(a.k), ks: [a.k] }); // 最外側的鍵，外面那一邊也要有
@@ -228,6 +230,12 @@ function postsOf(m, thru, notch, cradle) {
   // 還不到兩根柱子的鍵，用另一個方向的牆、較短的柱子補
   const got = k => out.filter(q => q.ks && q.ks.includes(k)).length, both = [...walls(!!m.vert).map(q => [q, !!m.vert]), ...walls(!m.vert).map(q => [q, !m.vert])];
   for (const n of [PW, 5, 3.5]) for (const [q, v] of both) if (q.ks.some(k => got(k) < 2)) for (const o of steps(v)) if (fits(q, o, n) && add(bar(q, v, o, n), 1.5)) break;
+  // 轉過的鍵：柱子跟著鍵轉，貼在自己的四個邊外面
+  const tilted = m.keys.filter(k => k.a), pk = tilted.length ? m.keys.map(k => [k, pocketOf(k)]) : [], inside = rim || rectRing(0.5, 0.5, W - 1, H - 1);
+  for (const n of [PW, 5, 3.5]) for (const k of tilted) for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (got(k) < (n === PW ? 4 : 2)) for (const o of steps(1)) {
+    if (Math.abs(o) + n / 2 > 8.5) continue; const c = turnV(ux * 9.5 - uy * o, uy * 9.5 + ux * o, k.a), ring = sqRing(k.X + c[0], k.Y + c[1], ux ? 2.4 : n, ux ? n : 2.4, k.a); if (!ring.every(q => inRing(q, inside)) || pk.some(([q, b]) => q !== k && convexHit(ring, b.ring || rr(b)))) continue;
+    if (add({ ks: [k], ring, ...rr2(ring) }, 0.4)) break;
+  }
   // 外框：從中間往兩邊每 19.05 mm 一根，左右對稱
   const E = 0.6, D = RIM - 2 * E, side = n => { const k = Math.floor((n / 2 - 9) / U); return Array.from({ length: 2 * k + 1 }, (_, i) => n / 2 + (i - k) * U - PW / 2); };
   if (m.form) for (const [x, y, dx, dy, L] of m.form.rim) { const ring = pill(x, y, dx, dy, L, D), v = i => ring.map(q => q[i]), x0 = Math.min(...v(0)), y0 = Math.min(...v(1)); add({ ring, x: x0, y: y0, w: Math.max(...v(0)) - x0, h: Math.max(...v(1)) - y0 }, 1); }
@@ -241,10 +249,10 @@ function plateShape(m, hw, usb = m.mcu.usb, dw = 0.7) {
   const e = (hw - 14) / 2, holes = [], thru = [], pockets = [], hs = [...m.keys, ...m.encs];
   for (const k of hs) {
     pockets.push(pocketOf(k)); if (isEnc(k)) { holes.push({ x: k.X, y: k.Y, r: ENC.hole + 0.1 + e }); continue; }
-    holes.push({ x: k.X - 7 - e, y: k.Y - 7 - e, w: 14 + 2 * e, h: 14 + 2 * e }); if (k.s) for (const q of [-1, 1]) holes.push({ x: k.X + q * k.s - 3.375 - e, y: k.Y - 6 - e, w: 6.75 + 2 * e, h: 14 + 2 * e });
+    holes.push({ x: k.X - 7 - e, y: k.Y - 7 - e, w: 14 + 2 * e, h: 14 + 2 * e, ...(k.a ? { a: k.a } : {}) }); if (k.s) for (const q of [-1, 1]) holes.push({ x: k.X + q * k.s - 3.375 - e, y: k.Y - 6 - e, w: 6.75 + 2 * e, h: 14 + 2 * e });
   }
   for (const c of m.cut) if (c.screw) thru.push({ x: c.x, y: c.y, r: 1.1 + e, screw: true }); // Pico 的四個孔由 picoShape 開
-  const u = usbRoom(m, usb), notch = u && u.cut ? u : null, W = m.W, H = m.H, c = m.mcu, box = (r, e) => ({ x: r.x - e, y: r.y - e, w: r.w + 2 * e, h: r.h + 2 * e }), solids = pockets.map(r => box(r, WALL));
+  const u = usbRoom(m, usb), notch = u && u.cut ? u : null, W = m.W, H = m.H, c = m.mcu, box = (r, e) => ({ x: r.x - e, y: r.y - e, w: r.w + 2 * e, h: r.h + 2 * e }), solids = pockets.flatMap(r => r.ring ? strips(sqRing(r.X, r.Y, 16 + 2 * WALL, 16 + 2 * WALL, r.a)) : [box(r, WALL)]), tilted = pockets.filter(r => r.ring).map(r => turn(sqRing(r.X, r.Y, 16 + 2 * WALL, 16 + 2 * WALL, r.a)));
   solids.push({ x: 0, y: 0, w: W, h: RIM }, { x: 0, y: H - RIM, w: W, h: RIM }, { x: 0, y: 0, w: RIM, h: H }, { x: W - RIM, y: 0, w: RIM, h: H });
   const frame = [rr2(picoBox(m, -13.5, u && !u.cut ? -31.5 : -28, 13.5, 29))]; solids.push(...frame); // 主控四周整片留著，窗另外開
   if (notch) { const L = sideways(notch.side) ? W : H;
@@ -258,22 +266,22 @@ function plateShape(m, hw, usb = m.mcu.usb, dw = 0.7) {
   // 肋條：沿著鍵與鍵的分界線往外接到外框，每格一條，左右對稱的板子肋條也對稱
   const rows = m.rows.map(r => [...r].sort((a, b) => a.X - b.X)), end = r => r[r.length - 1];
   for (let i = 1; i < rows.length; i++) { const [a, b] = [rows[i - 1], rows[i]], yl = (a[0].Y + b[0].Y) / 2, yr = (end(a).Y + end(b).Y) / 2; solids.push({ x: 0, y: yl - RIB / 2, w: Math.min(a[0].X, b[0].X), h: RIB }, { x: Math.max(end(a).X, end(b).X), y: yr - RIB / 2, w: W, h: RIB }); }
-    for (const [r, top] of [[rows[0], 1], [rows[rows.length - 1], 0]]) for (let i = 1; i < r.length; i++) { const a = r[i - 1], b = r[i], x = (a.X + a.w * U / 2 + b.X - b.w * U / 2) / 2; solids.push(top ? { x: x - RIB / 2, y: 0, w: RIB, h: Math.min(a.Y, b.Y) } : { x: x - RIB / 2, y: Math.max(a.Y, b.Y), w: RIB, h: H }); }
+    for (const [r, top] of [[rows[0], 1], [rows[rows.length - 1], 0]]) for (let i = 1; i < r.length; i++) { const a = r[i - 1], b = r[i], x = a.a || b.a ? (a.X + b.X) / 2 : (a.X + a.w * U / 2 + b.X - b.w * U / 2) / 2; solids.push(top ? { x: x - RIB / 2, y: 0, w: RIB, h: Math.min(a.Y, b.Y) } : { x: x - RIB / 2, y: Math.max(a.Y, b.Y), w: RIB, h: H }); }
   const near = (h, w) => { const r = softRing(w, 0, SOFT); return inRing([h.x, h.y], r) || r.some((p, i) => ptSeg([h.x, h.y], p, r[(i + 1) % r.length]) < h.r + 2); };
-  const form = m.form, inner = form && offset([form.ring], -RIM); let wins = null, windows = [];
+  const form = m.form, inner = form && offset([form.ring], -RIM), room = tilted.length ? clip('not', inner || [turn(rectRing(RIM, RIM, W - 2 * RIM, H - 2 * RIM))], tilted) : inner; let wins = null, windows = [];
   if (form && m.look.bio) wins = organic(m, inner, { pockets, thru, notch, cradle, frame, W, H });
   const near2 = v => Math.round(v * 100 + 0.137) / 100, tidyR = r => { const x = near2(form.flip ? W - r.x - r.w : r.x), y = near2(r.y); return { x, y, w: near2(form.flip ? W - r.x : r.x + r.w) - x, h: near2(r.y + r.h) - y }; }, cutout = l => { if (!form) return windowsOf(W, H, l); const o = windowsOf(W, H, l.map(tidyR)); return form.flip ? flipX(o, W) : o; }; // 右半在鏡射後的座標裡算，左右才會完全一樣
-  if (!wins) { windows = cutout(solids); if (form) wins = softClip(windows, inner); }
+  if (!wins) { windows = cutout(solids); if (room) wins = softClip(windows, room); }
   const close = h => wins ? wins.some(w => inRing([h.x, h.y], w) || w.some((p, i) => ptSeg([h.x, h.y], p, w[(i + 1) % w.length]) < h.r + 2)) : windows.some(w => near(h, w)), weak = m.look && m.look.bio && form ? [] : thru.filter(close); // 螺絲孔離視窗太近才補一塊座
   if (weak.length) windows = cutout([...solids, ...weak.map(h => ({ x: h.x - h.r - WALL, y: h.y - h.r - WALL, w: 2 * (h.r + WALL), h: 2 * (h.r + WALL) }))]);
-  if (weak.length && form) wins = softClip(windows, inner);
-  if (wins && !m.look.bio) { const at = thru.filter(h => h.screw && wins.some(w => w.some((p, i) => ptSeg([h.x, h.y], p, w[(i + 1) % w.length]) < 3.1))), disc = at.map(h => circRing(h.x, h.y, 3.4, 48)); if (at.length) wins = wins.flatMap(w => clip('and', [w], disc).length ? openP(clip('not', [w], disc), 1.5).filter(r => area2(r) > 48).map(r => tidy(r)) : [w]); } // 磨圓角的時候可能又靠近螺絲柱，再讓一次
+  if (weak.length && room) wins = softClip(windows, room);
+  if (wins && !(m.look && m.look.bio)) { const at = thru.filter(h => h.screw && wins.some(w => w.some((p, i) => ptSeg([h.x, h.y], p, w[(i + 1) % w.length]) < 3.1))), disc = at.map(h => circRing(h.x, h.y, 3.4, 48)); if (at.length) wins = wins.flatMap(w => clip('and', [w], disc).length ? openP(clip('not', [w], disc), 1.5).filter(r => area2(r) > 48).map(r => tidy(r)) : [w]); } // 磨圓角的時候可能又靠近螺絲柱，再讓一次
   const A = r => Math.abs(area2(r)) / 2, sum = a => a.reduce((p, q) => p + q, 0), soft = wins || windows.map(w => softRing(w, 0, SOFT)), bolt = sum(thru.map(h => Math.PI * h.r * h.r)), full = form ? area2(form.ring) / 2 : W * H - 7.7, pc = picoShape(m, form ? form.ring : frameRing(W, H, 3, 0), u), nw = sum(pc.slot.map(A)), body = full - sum(soft.map(A)) - bolt;
-  const cm3 = ((body - nw - sum(holes.map(h => h.r ? Math.PI * h.r * h.r : h.w * h.h))) * LIP + (body - nw - sum(unionRects(pockets).map(l => area2(l) / 2)) - sum(pc.floors.map(q => A(q.o) - sum(q.hs.map(A))))) * (THICK - LIP) + sum(posts.map(q => q.ring ? A(q.ring) : q.r ? Math.PI * (q.r ** 2 - q.hole.r ** 2) : q.w * q.h - 0.55)) * (TALL - THICK) + (cradle ? cradleVol(cradle) : 0)) / 1000 + (m.cas && m.cas.link ? tabOf(m.cas).vol + 0.13 : 0), slots = cradle ? sum(cradle.slots.map(r => r.w * r.h)) : 0;
+  const cm3 = ((body - nw - sum(holes.map(h => h.r ? Math.PI * h.r * h.r : h.w * h.h))) * LIP + (body - nw - sum(pocketLoops(pockets).map(l => area2(l) / 2)) - sum(pc.floors.map(q => A(q.o) - sum(q.hs.map(A))))) * (THICK - LIP) + sum(posts.map(q => q.ring ? A(q.ring) : q.r ? Math.PI * (q.r ** 2 - q.hole.r ** 2) : q.w * q.h - 0.55)) * (TALL - THICK) + (cradle ? cradleVol(cradle) : 0)) / 1000 + (m.cas && m.cas.link ? tabOf(m.cas).vol + 0.13 : 0), slots = cradle ? sum(cradle.slots.map(r => r.w * r.h)) : 0;
   // 接口的立板：正面這一層和定位板連成一片
   const tab = m.cas && m.cas.link && tabOf(m.cas); let ring = form && form.ring; if (tab) { ring = tidy(clip('or', [turn(form ? form.ring : frameRing(W, H, 3, 0)), tab.ring]).reduce((a, b) => area2(b) > area2(a) ? b : a)); }
   const pico = picoShape(m, ring || frameRing(W, H, 3, 0), u); thru.push(...pico.holes);
-  return { W, H, holes, thru, pockets, posts, cradle, pico, usb: u, windows, soft, tab, ...(ring ? { ring } : {}), ...(form ? { wins, edge: m.look.bio ? 'soft' : undefined } : {}), open: (sum(soft.map(A)) + nw + slots) / (form ? full : W * H), cm3 };
+  return { W, H, holes, thru, pockets, posts, cradle, pico, usb: u, windows, soft, tab, ...(ring ? { ring } : {}), ...(wins ? { wins } : {}), ...(form ? { edge: m.look.bio ? 'soft' : undefined } : {}), open: (sum(soft.map(A)) + nw + slots) / (form ? full : W * H), cm3 };
 }
 // 公差試片：5 個軸孔由小到大，旁邊圓點數就是第幾格。卡扣層、背面挖空、總厚、支撐柱都跟定位板相同
 function couponShape() {

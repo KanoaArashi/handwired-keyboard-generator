@@ -11,18 +11,19 @@ function tidy(r, e = 0.006) { let l = r.filter((p, i) => { const q = r[(i + r.le
 
 // 板子必須蓋到的東西，各自往外留的寬度和長方形外框相同，所以最外側的邊不會跑出去。一律化成矩形
 function contentOf(m, flip) {
-  const c = m.mcu, ends = c.w > c.h ? [1, 7] : [7, 1], P = [...m.keys.map(k => [k.X - k.w * U / 2 - 8, k.Y - U / 2 - 8, k.X + k.w * U / 2 + 8, k.Y + U / 2 + 8]), ...m.encs.map(k => [k.X - U / 2 - 8, k.Y - U / 2 - 8, k.X + U / 2 + 8, k.Y + U / 2 + 8]), [c.x - ends[0], c.y - ends[1], c.x + c.w + ends[0], c.y + c.h + ends[1]]]; // 主控兩個短邊可以貼到板邊 1 mm
+  const c = m.mcu, ends = c.w > c.h ? [1, 7] : [7, 1], P = [...m.keys.filter(k => !k.a).map(k => [k.X - k.w * U / 2 - 8, k.Y - U / 2 - 8, k.X + k.w * U / 2 + 8, k.Y + U / 2 + 8]), ...m.encs.map(k => [k.X - U / 2 - 8, k.Y - U / 2 - 8, k.X + U / 2 + 8, k.Y + U / 2 + 8]), [c.x - ends[0], c.y - ends[1], c.x + c.w + ends[0], c.y + c.h + ends[1]]]; // 主控兩個短邊可以貼到板邊 1 mm
   if (m.box) P.push([m.box.x - 7, m.box.y - 7, m.box.x + m.box.w + 7, m.box.y + m.box.h + 7]);
   const n0 = P.length, inside = r => P.some((q, i) => i < n0 && q[0] <= r[0] && q[1] <= r[1] && q[2] >= r[2] && q[3] >= r[3]);
   for (const n of m.nets) for (let i = 1; i < n.pts.length; i++) { const [a, b] = [n.pts[i - 1], n.pts[i]], r = [Math.min(a[0], b[0]) - 7, Math.min(a[1], b[1]) - 7, Math.max(a[0], b[0]) + 7, Math.max(a[1], b[1]) + 7]; if (!inside(r)) P.push(r); }
-  return P.map(([a, b, c, d]) => [Math.max(0, a), Math.max(0, b), Math.min(m.W, c), Math.min(m.H, d)]).map(r => flip ? [m.W - r[2], r[1], m.W - r[0], r[3]] : r);
+  return P.map(([a, b, c, d]) => [Math.max(0, a), Math.max(0, b), Math.min(m.W, c), Math.min(m.H, d)]).map(r => flip ? [m.W - r[2], r[1], m.W - r[0], r[3]] : r).concat(m.keys.filter(k => k.a).map(k => { const r = offset([turn(sqRing(k.X, k.Y, k.w * U, U, k.a))], 8); return { ring: flip ? flipX(r, m.W)[0] : r[0] }; }));
 }
 const flipX = (P, W) => P.map(r => r.map(([x, y]) => [W - x, y]).reverse());
 // 外框：差不到 snug 的邊先對齊成一直線，再把凹角補成大圓弧、凸角磨圓。中間形成的洞一律補滿，要不要鏤空由後面決定
 function outlineOf(C, W, H, k) {
+  const tilted = C.filter(r => r.ring).map(r => r.ring); C = C.filter(r => !r.ring); // 轉過的鍵照實際形狀包
   for (const [i, s] of [[0, 1], [1, 1], [2, -1], [3, -1]]) { const v = [...new Set(C.map(r => r[i] * s))].sort((a, b) => a - b), to = new Map(); let L = -1e9; for (const x of v) { if (x > L + PM.snug) L = x; to.set(x, L); } C = C.map(r => { const q = [...r]; q[i] = to.get(r[i] * s) * s; return q; }); }
   const seen = new Set(); C = C.filter(r => { const t = r.map(v => v.toFixed(2)).join(); return !seen.has(t) && seen.add(t); }); C = C.filter((r, i) => !C.some((q, j) => j !== i && q[0] <= r[0] + 1e-6 && q[1] <= r[1] + 1e-6 && q[2] >= r[2] - 1e-6 && q[3] >= r[3] - 1e-6 && (j < i || q.some((v, n) => Math.abs(v - r[n]) > 1e-6))));
-  const big = P => P.length ? [P.reduce((a, b) => area2(b) > area2(a) ? b : a)] : [], B = rectRing(0, 0, W, H), U0 = clip('or', C.map(([a, b, c, d]) => rectRing(a, b, c - a, d - b))); let P = closeP(U0, k.close).filter(r => area2(r) > 0);
+  const big = P => P.length ? [P.reduce((a, b) => area2(b) > area2(a) ? b : a)] : [], B = rectRing(0, 0, W, H), U0 = clip('or', [...C.map(([a, b, c, d]) => rectRing(a, b, c - a, d - b)), ...tilted]); let P = closeP(U0, k.close).filter(r => area2(r) > 0);
   for (let R = k.close; P.length > 1 && R < 200; R *= 2) P = closeP(U0, R).filter(r => area2(r) > 0); // 離得太遠的零件也要連成一塊
   P = clip('and', big(P), [B]); P = clip('not', [B], openP(clip('not', [B], P), 5)); // 離長方形不到 10 mm 的縫補平
   P = clip('and', openP(big(P), k.round), [B]); let r = big(P)[0];
@@ -54,8 +55,8 @@ const CELLS = new Map();
 function organic(m, inner, { pockets, thru, notch, cradle, frame, W, H }) {
   const fl = !!m.form.flip, R = v => Math.round(v * 100 + 0.137) / 100, F = r => fl ? { ...r, x: W - r.x - r.w } : r, q = l => l.map(F).map(r => [r.x, r.y, r.w, r.h].map(R)).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]), I = fl ? flipX(inner, W) : inner, c = m.mcu;
   const hard = q([...frame, ...(cradle ? [{ x: cradle.x - 1.4, y: cradle.y - 1.4, w: cradle.w + 2.8, h: cradle.h + 2.8 }] : m.box ? [m.vert ? { x: m.box.x - 2, y: m.box.y + m.box.h / 2 - 2.5, w: m.box.w + 4, h: 5 } : { x: m.box.x + m.box.w / 2 - 2.5, y: m.box.y - 2, w: 5, h: m.box.h + 4 }] : []), ...(notch ? [swapR(notch.side, { x: notch.x0 - WALL, y: notch.up ? 0 : notch.y - WALL, w: notch.x1 - notch.x0 + 2 * WALL, h: notch.up ? notch.y + WALL : 999 })] : [])]);
-  const pk = q(pockets), sc = q(thru.map(h => ({ x: h.x, y: h.y, w: 0, h: h.r + (h.screw ? WALL : 2.2) }))), ring = I.map(r => r.map(p => p.map(R))), draft = !!m.look.draft, key = JSON.stringify([draft, hard, pk, sc, ring]); let w = CELLS.get(key);
-  if (!w) { const solid = clip('or', [...offset(pk.map(([x, y, w, h]) => rectRing(x + 0.3, y + 0.3, w - 0.6, h - 0.6)), WALL + 0.3), ...hard.map(([x, y, w, h]) => rectRing(x, y, w, h)), ...sc.map(([x, y, , r]) => circRing(x, y, r, 24))].map(r => turn(r))); w = cellsOf(openP(clip('not', ring, solid), 1.3), PM.strut, PM.cell, draft); if (CELLS.size > 40) CELLS.clear(); CELLS.set(key, w); }
+  const pk = q(pockets.filter(r => !r.ring)), pr = pockets.filter(r => r.ring).map(r => (fl ? flipX([turn(r.ring)], W)[0] : turn(r.ring)).map(p => p.map(R))), sc = q(thru.map(h => ({ x: h.x, y: h.y, w: 0, h: h.r + (h.screw ? WALL : 2.2) }))), ring = I.map(r => r.map(p => p.map(R))), draft = !!m.look.draft, key = JSON.stringify([draft, hard, pk, sc, ring, ...pr]); let w = CELLS.get(key);
+  if (!w) { const solid = clip('or', [...offset(pk.map(([x, y, w, h]) => rectRing(x + 0.3, y + 0.3, w - 0.6, h - 0.6)).concat(pr.length ? offset(pr, -0.3) : []), WALL + 0.3), ...hard.map(([x, y, w, h]) => rectRing(x, y, w, h)), ...sc.map(([x, y, , r]) => circRing(x, y, r, 24))].map(r => turn(r))); w = cellsOf(openP(clip('not', ring, solid), 1.3), PM.strut, PM.cell, draft); if (CELLS.size > 40) CELLS.clear(); CELLS.set(key, w); }
   return fl ? flipX(w, W) : w;
 }
 // 仿生鏤空：把可以挖的區域切成大小接近的細胞，細胞之間留 t 寬的骨架，每個洞再磨成鵝卵石形狀

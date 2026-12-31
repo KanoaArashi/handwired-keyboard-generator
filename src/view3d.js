@@ -61,14 +61,14 @@ const View3D = (() => {
     const many = (geom, mat, at) => { if (!at.length) return null; const q = new T3.InstancedMesh(geom, mat, at.length), M = new T3.Matrix4(), rot = new T3.Matrix4(); at.forEach((p, i) => { M.makeTranslation(p[0], p[1], p[2]); if (p[3]) M.multiply(rot.makeRotationY(p[3])); q.setMatrixAt(i, M); }); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
     const K0 = m.cas, big = meshOf(m, shape); g.userData.plate = []; if (K0) caseParts(m, shape, g); const n0 = g.children.length; mesh(solid(big.plate), mats.plate);
     // 鍵帽與矮軸
-    const by = new Map(); for (const k of m.keys) { if (!by.has(k.w)) by.set(k.w, []); by.get(k.w).push([k.X, CAP.lift, k.Y]); }
+    const yaw = a => -(a || 0) * Math.PI / 180, by = new Map(); for (const k of m.keys) { if (!by.has(k.w)) by.set(k.w, []); by.get(k.w).push([k.X, CAP.lift, k.Y, yaw(k.a)]); }
     for (const [w, at] of by) caps.push(many(capGeo(w), mats.cap, at));
-    const at = m.keys.map(k => [k.X, 0, k.Y]), S3 = SW3;
+    const at = m.keys.map(k => [k.X, 0, k.Y, yaw(k.a)]), S3 = SW3;
     many(frustum(S3.flange, S3.flange, 0, S3.flangeH, 18), mats.sw, at); many(frustum(6.9, 6.2, S3.flangeH, S3.top, 14), mats.swt, at); for (const q of stemG()) many(q, mats.stem, at);
     many(frustum(S3.body - .15, S3.body, -S3.depth, 0, 22), mats.sw, at); many(cyl(S3.post - .5, -S3.postTip, -S3.postTip + .8, 24, S3.post), mats.sw, at); many(cyl(S3.post, -S3.postTip + .8, -S3.depth), mats.sw, at);
-    const pin = [], mv = m.mir ? -1 : 1, legs = m.mir ? [SW.A2, SW.B2] : [SW.A, SW.B]; for (const k of m.keys) for (const v of legs) pin.push([k.X + mv * v[0], 0, k.Y + v[1]]);
+    const pin = [], mv = m.mir ? -1 : 1, legs = m.mir ? [SW.A2, SW.B2] : [SW.A, SW.B]; const legAt = (k, v) => { const q = turnV(mv * v[0], v[1], k.a ? k.sa : 0); return [k.X + q[0], 0, k.Y + q[1], yaw(k.a && k.sa)]; }; for (const k of m.keys) for (const v of legs) pin.push(legAt(k, v));
     const [bx, bz] = m.mir ? [.4, .15] : [.15, .4], leg = m.mir ? SW.leg2 : SW.leg; many(cube(-bx, bx, -S3.tip, -S3.depth, -bz, bz), mats.pin, pin); // 腳寬 0.8、厚 0.3
-    many(cube(-bx, bx, -S3.depth - .3, -S3.depth, -bz, bz), mats.pin, m.keys.map(k => [k.X + mv * leg[0], 0, k.Y + leg[1]])); // 第三支腳沒有接點，畫成剪短後的樣子
+    many(cube(-bx, bx, -S3.depth - .3, -S3.depth, -bz, bz), mats.pin, m.keys.map(k => legAt(k, leg))); // 第三支腳沒有接點，畫成剪短後的樣子
     // 主控：元件面朝前貼在板背，從窗口看得到。四顆 M2 螺絲從正面穿過，背面鎖螺帽
     const u = m.mcu, B = 1, turnY = { up: 0, right: -Math.PI / 2, down: Math.PI, left: Math.PI / 2 }[u.usb], pw = Math.min(u.w, u.h), ph = Math.max(u.w, u.h), P = new T3.Group(); P.position.set(u.x + u.w / 2, -T, u.y + u.h / 2); P.rotation.y = turnY; g.add(P);
     const add = (geom, mat) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; P.add(q); }, chip = (x0, x1, y0, y1, h0, h1, mat) => add(cube(x0, x1, h0, h1, -y1, -y0), mat);
