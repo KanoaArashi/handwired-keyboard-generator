@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url), read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const earcut = require('../vendor/earcut.min.js'), Clipper = require('../vendor/clipper.min.js');
-const K = new Function('earcut', 'ClipperLib', ['core', 'kle', 'solid', 'form', 'case', 'strength'].map(n => read(`src/${n}.js`)).join('') + ';return { kleImport, build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
+const K = new Function('earcut', 'ClipperLib', ['core', 'kle', 'solid', 'form', 'case', 'strength', 'engine'].map(n => read(`src/${n}.js`)).join('') + ';return { kleImport, build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
 
 // Choc V2 焊盤座標，取自 kiswitch 的 SW_Kailh_Choc_V2_1.00u.kicad_mod，刻意不用 src/ 裡的常數
 const PAD = [[0, -5.9], [5, -3.8]], ccw = ([x, y]) => [y, -x];
@@ -86,6 +86,6 @@ if (!only) { // 匯入 KLE：寬度、斜的鍵、分離式、看不懂的文字
   const ok = one.keys.length === 5 && !one.split && at('Q').x === 1 && at('W').w === 1.5 && at('1').y === 1.5 && one.info.tall === 1 && two.split && two.keys.length === 14 && two.keys.filter(k => k.h).length === 7 && two.info.turned === 2 && !K.overlaps(two.keys.map((k, i) => ({ ...k, id: i }))).length && !bad.length;
   if (!ok) { fail++; console.log('失敗：匯入 KLE', JSON.stringify({ one, two, bad })); }
 }
-const page = read('index.html'), stale = ['core', 'kle', 'solid', 'form', 'case', 'strength', 'view3d', 'page.ui'].filter(n => !page.includes(read(`src/${n}.js`)));
+const page = read('index.html'), stale = ['core', 'kle', 'solid', 'form', 'case', 'strength', 'engine', 'view3d', 'page.ui'].filter(n => !page.includes(read(`src/${n}.js`)));
 if (stale.length && !only) { fail++; console.log('失敗：index.html 不是最新，請執行 node build.mjs。不一致的檔案：', stale.join()); }
 console.log(`${boards} 塊板，${keys} 顆軸，${cases} 個底殼，${fail} 項失敗`); process.exit(fail ? 1 : 0);

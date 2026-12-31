@@ -82,23 +82,53 @@ const caseOpt = (on, level, aid) => ({ on: on && printing() && S.set.bcase === '
 // 穩固度：畫面先出來，停手之後才在背景算。太軟就補強一級再算，最多三級。算過的排列會記住
 const FIRMS = new Map(); let FK = '', firmT = 0, firmJob = null;
 const firmKey = () => { const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, tilt, show3, ...set } = S.set; return JSON.stringify([S.keys.map(k => [k.id, k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set]); };
-const firmRun = () => firmSteps((level, aid) => { if (!level) return MS; const ms = MS.map(m => ({ ...m, cut: [...m.cut] })); planCase(ms, caseOpt(true, level, aid)); return ms; }, (m, level) => level ? plateShape(m, +S.set.hw, undefined, +S.set.dw) : shapeOf(m));
-const firmEnd = r => { firmJob = null; if (!r) return; FIRMS.set(FK, r); if (FIRMS.size > 40) FIRMS.delete(FIRMS.keys().next().value); if (r.level) calc(); else MS.forEach((m, i) => { if (m.cas) m.cas.firm = r.firm[i]; }); };
-function firmLater() { clearTimeout(firmT); firmJob = null; if (!MS.some(m => m.cas) || MS.some(m => m.errors.length) || FIRMS.has(FK)) return; const job = firmJob = { key: FK, it: null }, go = () => { if (firmJob !== job || job.key !== FK) return; if (drag) { firmT = setTimeout(go, 400); return; } job.it = job.it || firmRun(); const r = job.it.next(); if (r.done) { firmEnd(r.value); draw(); } else firmT = setTimeout(go, 20); }; firmT = setTimeout(go, 500); }
+const boardKey = level => [FK, level, S.set.kerf, S.set.make].join('|');
+const firmEnd = (r, ms, shapes) => { firmJob = null; if (r) { FIRMS.set(FK, r); if (r.level && ms) { MS = ms; ms.forEach((m, i) => SHAPE.set(m, shapes[i])); CKEY = boardKey(r.level); } if (FIRMS.size > 40) FIRMS.delete(FIRMS.keys().next().value); if (r.level) calc(); else MS.forEach((m, i) => { if (m.cas) m.cas.firm = r.firm[i]; }); } for (const f of FW.splice(0)) f(); };
+const firmOpen = () => MS.some(m => m.cas) && !MS.some(m => m.errors.length) && !FIRMS.has(FK), FW = []; // FW：等結果的人
+// 背景執行緒：一條算穩固度，一條算定位板的形狀、3D 模型和列印檔。瀏覽器不給開的時候，照舊在頁面裡分段算
+const BACK = {}; let noBack = !window.Worker || !window.Blob, VK = '', viewT = 0, viewAsk = '';
+const backSrc = () => [...document.querySelectorAll('script[data-e]')].map(e => e.textContent).join('\n;\n') + '\n;backJobs();';
+function back(line, data) {
+  if (noBack) return false; try { if (!BACK[line]) { BACK.url ||= URL.createObjectURL(new Blob([backSrc()], { type: 'text/javascript' })); const w = BACK[line] = new Worker(BACK.url); w.onmessage = e => heard(e.data); w.onerror = e => { e.preventDefault?.(); noBack = true; for (const k of ['firm', 'view']) BACK[k]?.terminate(); if (S.tab === 4) draw(); firmLater(); }; } BACK[line].postMessage(data); return true; } catch (e) { noBack = true; return false; }
+}
+const upOf = () => { const f = FIRMS.get(FK); return f ? { level: f.level, aid: f.aid, firm: f.firm } : null; }, viewKey = () => FK + '|' + (FIRMS.get(FK)?.level || 0);
+function heard(d) {
+  if (d.what === 'firm') { if (d.key === FK && !drag) { firmEnd(d.r, d.ms, d.shapes); draw(); viewLater(); } return; }
+  if (d.what === 'print') { const f = PRINT; PRINT = null; f?.(d); return; } if (d.key !== VK || drag || VK !== viewKey()) return;
+  if (d.what === 'shape') MS.forEach((m, i) => { if (!SHAPE.has(m)) { SHAPE.set(m, d.shapes[i]); if (m.cas) m.cas.floor = d.floors[i]; } });
+  if (d.what === 'mesh') { MS.forEach((m, i) => { if (!MESH.has(m)) { MESH.set(m, d.mesh[i]); if (m.cas) Object.assign(m.cas, d.extra[i]); } }); if (S.tab === 4) draw(); }
+}
+let PRINT = null;
+const ready3 = () => MS.every(m => MESH.has(m) && SHAPE.has(m));
+// 畫面停下來以後，先把定位板形狀和 3D 模型在背景準備好，切分頁就不用等
+function viewLater(ms = 700) { clearTimeout(viewT); if (noBack || drag || !printing() && S.tab !== 4 || MS.some(m => m.errors.length) || ready3()) return; const key = viewKey(); if (viewAsk === key && VK === key) return; viewT = setTimeout(() => { if (drag || key !== viewKey()) return; VK = viewAsk = key; back('view', { kind: 'view', key, q: spec(), up: upOf() }); }, ms); }
+function firmLater() {
+  clearTimeout(firmT); firmJob = null; if (!firmOpen()) return; const key = FK, job = firmJob = { key, it: null };
+  const go = () => { if (firmJob !== job || key !== FK) return; if (drag) { firmT = setTimeout(go, 400); return; } job.it = job.it || firmRun(MS, spec(), shapeOf); const r = job.it.next(); if (r.done) { firmEnd(r.value); draw(); } else firmT = setTimeout(go, 20); };
+  firmT = setTimeout(() => { if (drag || !back('firm', { kind: 'firm', key, q: spec(), up: null })) go(); }, noBack ? 500 : 300);
+}
 // 存檔前一定要有結果
-function firmNow() { clearTimeout(firmT); if (!MS.some(m => m.cas) || MS.some(m => m.errors.length) || FIRMS.has(FK)) return; const it = firmRun(); let r; do r = it.next(); while (!r.done); firmEnd(r.value); draw(); }
+const firmNow = () => new Promise(done => { if (!firmOpen()) return done(); FW.push(done); if (!noBack) { if (!firmJob) firmLater(); return; } clearTimeout(firmT); const it = firmRun(MS, spec(), shapeOf); let r; do r = it.next(); while (!r.done); firmEnd(r.value); draw(); });
+const printFiles = () => new Promise(done => { const key = viewKey(), own = () => done(printPack(MS, +S.set.hw, +S.set.dw, +S.set.tilt)); PRINT = d => d.files ? done(d.files) : own(); if (!back('view', { kind: 'print', key, q: spec(), up: upOf(), tilt: +S.set.tilt })) { PRINT = null; own(); } else BACK.view.addEventListener('error', () => { if (PRINT) { PRINT = null; own(); } }, { once: true }); });
 const firmBad = () => new Set(MS.flatMap(m => m.cas && m.cas.firm ? [...m.cas.firm.soft, ...m.cas.firm.tip] : []));
 function firmText(only) {
   const F = MS.filter(m => m.cas).map(m => m.cas.firm); if (!F.length) return ''; if (F.some(f => !f)) return only ? '' : '穩固度計算中。'; const name = q => q.map(id => `「${esc(S.keys.find(k => k.id === id)?.l || '無標籤')}」`).slice(0, 6).join('') + (q.length > 6 ? `等 ${q.length} 顆` : ''), mm = Math.max(...F.map(f => f.mm)), soft = F.flatMap(f => f.soft), tip = F.flatMap(f => f.tip).filter(id => !soft.includes(id)), lv = (FIRMS.get(FK) || {}).level, up = ['', '軟的鍵旁邊加支撐柱，中間加腳墊', '底面加厚到 4 mm、軟的鍵旁邊加支撐柱', '底面加厚到 4 mm、支撐柱加密'][lv || 0];
   return (only ? '' : `穩固度${soft.length ? '偏軟' : '足夠'}：最軟的鍵按 3 公斤下沉 ${mm.toFixed(1)} mm。${up ? `已自動補強：${up}。` : ''}`) + (soft.length ? `${name(soft)}偏軟，按 3 公斤會下沉 ${mm.toFixed(1)} mm（上限 ${MAT.ok} mm）。讓它靠近其他按鍵，或在旁邊加鍵。` : '') + (tip.length ? `${name(tip)}在腳墊外面太遠，用力按會翹起來。往中間移，或換腳座位置。` : '');
 }
 // quick：拖曳途中不做走線檢查；quick 為 1 時連其他走法都不試
+// 送給計算引擎的資料。背景執行緒收到一樣的東西，就會算出一樣的板子
+const spec = () => {
+  const k = printing() ? 0 : Math.max(0, Math.min(0.3, num(S.set.kerf) ?? 0)), two = isSplit(), opt = h => ({ kerf: k, round: +S.set.round, board: S.set.board, d: +S.set.d, dio: S.set.dio, ball: S.set.ball === '1', serial: two, even: !two, ...S.mcu[h] });
+  return { halves: two ? [halfOf(0), halfOf(1)] : [S.keys], opt: two ? [opt(0), opt(1)] : [opt(0)], pair: !!(sym() && halfOf(0).length && halfOf(1).length), wires: S.wires, look: { fit: S.set.form !== 'rect', bio: printing() && S.set.holes === 'bone' }, kase: caseOpt(true), hw: +S.set.hw, dw: +S.set.dw };
+};
+let CKEY = ''; const CHK = new WeakMap(), checked = m => { if (!CHK.has(m)) CHK.set(m, check(m)); return CHK.get(m); };
 function calc(quick) {
-  const k = printing() ? 0 : Math.max(0, Math.min(0.3, num(S.set.kerf) ?? 0)), opt = h => ({ kerf: k, round: +S.set.round, board: S.set.board, d: +S.set.d, dio: S.set.dio, ball: S.set.ball === '1', serial: isSplit(), even: !isSplit(), ...S.mcu[h] });
-  const part = h => build(isSplit() ? halfOf(h) : S.keys, opt(h), quick);
-  MS = !isSplit() ? [part(0)] : sym() && halfOf(0).length && halfOf(1).length ? buildPair(halfOf(0), halfOf(1), opt(0), opt(1), quick) : [part(0), part(1)]; M = MS[cur()]; if (!quick) MS.forEach((m, i) => { if (!m.errors.length) applyWires(m, S.wires, i); });
-  fitForm(MS, { fit: S.set.form !== 'rect', bio: printing() && S.set.holes === 'bone', draft: !!quick }); FK = quick ? '' : firmKey(); const F0 = FIRMS.get(FK); planCase(MS, caseOpt(!quick, F0 ? F0.level : 0, F0 ? F0.aid : [])); if (F0) MS.forEach((m, i) => { if (m.cas) m.cas.firm = F0.firm[i]; });
-  CK = quick || M.errors.length ? null : check(M);
+  FK = quick ? '' : firmKey(); const F0 = FIRMS.get(FK), key = quick ? '' : boardKey(F0 ? F0.level : 0);
+  if (key && key === CKEY) { // 只換了鍵的功能、分頁或選取，板子沒變：沿用上次的結果，只更新鍵名和鍵碼
+    const by = new Map(S.keys.map(k => [k.id, k])); for (const m of MS) for (const k of [...m.keys, ...m.encs]) { const s = by.get(k.id); for (const p of ['l', 'c', 'tl', 'tr', 'o']) if (p in s) k[p] = s[p]; else delete k[p]; }
+  } else { MS = makeBoards(spec(), quick, F0); CKEY = MS.some(m => m.errors.length) ? '' : key; }
+  M = MS[cur()]; if (F0) MS.forEach((m, i) => { if (m.cas) m.cas.firm = F0.firm[i]; });
+  CK = quick || M.errors.length ? null : checked(M);
   for (const i of [0, 1]) { // 每塊定位板在排列座標（u）裡的位置
     const m = MS[i], ks = S.keys.filter(q => !isSplit() || q.h === i);
     if (m && !m.errors.length) { const t = [...m.keys, ...m.encs][0], q = ks.find(z => z.id === t.id); PL[i] = { m, x: q.x + q.w / 2 - t.X / U, y: q.y + .5 - t.Y / U, w: m.W / U, h: m.H / U }; } // 用實際的鍵對位：對稱時板子可能比這一半的鍵多留一列
@@ -271,7 +301,7 @@ function bend(d, x, y) {
       for (const i of [d.i - 1, d.i]) { ns[i].x = cl(d.ns[i].x + nx * m, M.W); ns[i].y = cl(d.ns[i].y + ny * m, M.H); } nsel = -1;
     } else { const q = {}; put(q, (a.x + b.x) / 2 + dx, (a.y + b.y) / 2 + dy, [a, b]); ns.splice(d.i, 0, q); nsel = d.i; }
   }
-  d.out = ns; setWire(M, n, ns, n.r); FA = faults(M, n.id); draw();
+  d.out = ns; CKEY = ''; setWire(M, n, ns, n.r); FA = faults(M, n.id); draw();
 }
 // 鍵位設定的提醒：只講會讓鍵盤不能用的事
 function advice() {
@@ -417,9 +447,9 @@ function draw3(msg) {
   const er = ovl() || MS.flatMap((m, i) => m.errors.length ? [(isSplit() ? half(i) + '：' : '') + m.errors.join(' ')] : []).join(' '); $('symn').hidden = true; $('bare').setAttribute('aria-pressed', bare); $('dims').setAttribute('aria-pressed', dims); $('size3').innerHTML = er ? '' : sizeText(); $('c3').hidden = !!er; $('s7').disabled = !!er;
   if (er) { msg.className = 'bad'; msg.textContent = er; return; }
   const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, tilt, show3, ...set } = S.set;
-  const o3 = { canvas: $('c3'), marks: $('c3d'), dims, hw: +S.set.hw, dw: +S.set.dw, cap: capc, plate: platec, bare, tilt: +tilt, only: show3, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set, (FIRMS.get(FK) || {}).level || 0]) }, go = () => { try { View3D.show(MS, o3); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
+  const o3 = { canvas: $('c3'), marks: $('c3d'), dims, shape: shapeOf, cap: capc, plate: platec, bare, tilt: +tilt, only: show3, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set, (FIRMS.get(FK) || {}).level || 0]) }, go = () => { try { View3D.show(MS, o3); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
   catch (e) { $('c3').hidden = true; $('s7').disabled = true; msg.className = 'bad'; msg.textContent = '這個瀏覽器開不了 3D 畫面（需要 WebGL）。請換用電腦版 Chrome 或 Edge。'; } };
-  clearTimeout(t3d); if (View3D.has(o3.key)) go(); else { msg.textContent = '正在建立 3D 模型，需要幾秒。'; t3d = setTimeout(() => { if (S.tab === 4) go(); }, 40); }
+  clearTimeout(t3d); if (View3D.has(o3.key) || ready3()) go(); else if (!noBack) { msg.textContent = '正在建立 3D 模型，需要幾秒。'; viewLater(0); } else { msg.textContent = '正在建立 3D 模型，需要幾秒。'; t3d = setTimeout(() => { if (S.tab === 4) go(); }, 40); }
 }
 // 底殼面板的說明
 function caseInfo() {
@@ -431,7 +461,7 @@ function caseInfo() {
   if (!one && c.ears.length) t.push(up ? `墊高 ${deg}°：每一半在側壁鎖兩個腳座，裝螺桿長 ${Math.max(...L.map(q => q.bolt))} mm 的 M6 調整腳。後腳伸出 ${L[0].p.toFixed(0)} mm，前腳 ${L[1].p.toFixed(0)} mm。角度可以隨時轉螺桿改，不用重印。` : deg ? `這個尺寸裝上調整腳後最低 ${Math.ceil(lo)}°，現在以平放顯示。` : '現在以平放顯示。'); if (c.at) t.push('腳座換了位置，底殼要重新存檔；定位板不用。'); $('caset').textContent = [...t, ...c.notes].join('');
 }
 // 走線不合格的那一半，和一鍵找合格排法的按鈕。手動走線造成的不合格，要回去改那條線
-const badWire = () => MS.map((m, h) => { if (m.errors.length) return null; const c = check(m); return c.ok ? null : { h, man: c.man.length }; }).filter(Boolean), part2 = h => isSplit() ? ['左半', '右半'][h] : '';
+const badWire = () => MS.map((m, h) => { if (m.errors.length) return null; const c = checked(m); return c.ok ? null : { h, man: c.man.length }; }).filter(Boolean), part2 = h => isSplit() ? ['左半', '右半'][h] : '';
 const badText = b => b.map(q => `${part2(q.h)}走線不合格。${q.man ? '到「3 走線與焊接」拖開紅圈處，或按「恢復自動」。' : ''}`).join('');
 const addFix = b => { const q = b.find(t => !t.man); if (!q) return; const e = document.createElement('button'); e.type = 'button'; e.dataset.fix = q.h; e.textContent = `幫${sym() ? '左右兩半' : part2(q.h) || '我'}找合格的排法`; $('msg').append(' ', e); };
 const wireNote = () => { const b = badWire(); if (!b.length) return; $('msg').className = 'bad'; $('msg').textContent = badText(b); addFix(b); };
@@ -491,7 +521,7 @@ function dragPart(d, e) {
   const f = v => Math.abs(v).toFixed(1), bank = d.part === 'bank', up = lieOf({ side: bank ? best.o.bs : best.o.side }), yy = u.y - m.block.top, cx0 = u.x + u.w / 2 - m.block.x - m.block.w / 2;
   $('msg').className = ''; $('msg').textContent = `${isSplit() ? ['左半', '右半'][d.h] : ''}${d.part === 'mcu' ? '主控' : '二極體排'}：離按鍵 ${f(up && !bank ? u.gy : u.gx)} mm，` + (up ? (Math.abs(cx0) < .05 ? '左右置中' : `中心偏${cx0 > 0 ? '右' : '左'} ${f(cx0)} mm`) : Math.abs(yy) < .05 ? '和按鍵上緣齊' : `比按鍵上緣${yy > 0 ? '低' : '高'} ${f(yy)} mm`) + '。' + (d.miss ? '紅框處會壓到按鍵，或線轉不過去，已停在最近能放的位置。' : '') + `銅線共 ${copper(MS).toFixed(1)} m。` + (sym() ? '另一半同步鏡射。' : '');
 }
-const refresh = () => { calc(); draw(); keep(); firmLater(); if (note2) { $('symn').textContent = note2; note2 = ''; } if (note) { $('msg').className = 'bad'; $('msg').textContent = '放不下，已退回：' + note; note = ''; } };
+const refresh = () => { calc(); draw(); keep(); firmLater(); viewLater(); if (note2) { $('symn').textContent = note2; note2 = ''; } if (note) { $('msg').className = 'bad'; $('msg').textContent = '放不下，已退回：' + note; note = ''; } };
 
 const pt = e => { const m = $('stage').getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
 $('stage').addEventListener('pointerdown', e => {
@@ -664,7 +694,7 @@ async function save(name, data) {
 }
 const sfx = () => label() ? '-' + label() : '';
 const fw = () => { if (MS.some(m => m.errors.length || !check(m).ok)) { $('msg').className = 'bad'; const b = badWire(); $('msg').textContent = '韌體檔已停止匯出。' + badText(b) + MS.flatMap(m => m.errors).join(' '); addFix(b); return; } save('韌體資料包.zip', zip(pack(MS, 'custom_kb', { board: S.set.board, ball: S.set.ball === '1' }))); };
-$('s0').addEventListener('click', async () => { if (MS.some(m => m.errors.length)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的定位板算不出來，已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } const old = $('msg').textContent, cls = $('msg').className; $('s0').disabled = true; $('msg').textContent = '正在產生列印檔，需要幾秒。'; await new Promise(r => setTimeout(r, 40)); try { firmNow(); $('msg').textContent = '正在產生列印檔，需要幾秒。'; await save('3D列印檔.zip', await zipSmall(printPack(MS, +S.set.hw, +S.set.dw, +S.set.tilt))); } finally { $('s0').disabled = false; if ($('msg').textContent.startsWith('正在產生')) { $('msg').textContent = old; $('msg').className = cls; } } });
+$('s0').addEventListener('click', async () => { if (MS.some(m => m.errors.length)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的定位板算不出來，已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } const old = $('msg').textContent, cls = $('msg').className; $('s0').disabled = true; $('msg').textContent = '正在產生列印檔，需要幾秒。'; await new Promise(r => setTimeout(r, 40)); try { await firmNow(); $('msg').textContent = '正在產生列印檔，需要幾秒。'; await save('3D列印檔.zip', await zipSmall(await printFiles())); } finally { $('s0').disabled = false; if ($('msg').textContent.startsWith('正在產生')) { $('msg').textContent = old; $('msg').className = cls; } } });
 $('hw').innerHTML = TRY.map((w, i) => `<option value="${w}">${w.toFixed(1)} mm（試片第 ${i + 1} 格）</option>`).join('');
 $('dw').innerHTML = TRYD.map((w, i) => `<option value="${w}">${w.toFixed(1)} mm（二極體試片第 ${i + 1} 格）</option>`).join('');
 $('s1').addEventListener('click', () => M && !M.errors.length && save(`定位板${sfx()}.dxf`, plateDxf(M)));

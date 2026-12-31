@@ -29,14 +29,7 @@ const View3D = (() => {
   const frustum = (a, b, y0, y1, n = 10) => loft([[ring(.001, n, 0, y0), ring(a, n, 0, y0)], [ring(a, n, 0, y0), ring(b, n, 0, y1)], [ring(b, n, 0, y1), ring(.001, n, 0, y1)]]);
   const stemG = () => { const S = SW3, a = S.stem, b = a - .5, y0 = S.top, y1 = S.stemTop, q = (r, y) => ring(r, 2, 0, y, 40); return [loft([[q(a, y0), q(a, y1)], [q(a, y1), q(b, y1)], [q(b, y1), q(b, y0 + .2)], [q(b, y0 + .2), q(.001, y0 + .2)]]), cube(-2, 2, y0, y1 - .1, -.65, .65), cube(-.65, .65, y0, y1 - .1, -2, 2)]; };
   const cyl = (r, y0, y1, n = 28, r2 = r) => { const g = new T3.CylinderGeometry(r2, r, y1 - y0, n); g.translate(0, (y0 + y1) / 2, 0); return g; }, cube = (x0, x1, y0, y1, z0, z1) => { const g = new T3.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return g; };
-  // 三角面清單轉網格；夾角小於 35 度的相鄰面平滑過渡，圓角才不會一格一格。用頂點的夾角加權，三角形切法不同也不會出現條紋
-  function crease(tri, conv) {
-    const pos = [], fn = [], at = new Map(), key = p => p.map(v => Math.round(v * 200)).join(); let k = 0;
-    for (const t of tri) { const [a, b, c] = t.map(conv), u = [0, 1, 2].map(i => b[i] - a[i]), v = [0, 1, 2].map(i => c[i] - a[i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n); if (l < 1e-9) continue; pos.push(...a, ...b, ...c); fn.push(n); const E = [a, b, c]; for (let i = 0; i < 3; i++) { const s = key(E[i]), d = [1, 2].map(j => E[(i + j) % 3].map((v, q) => v - E[i][q])), w = Math.acos(Math.max(-1, Math.min(1, (d[0][0] * d[1][0] + d[0][1] * d[1][1] + d[0][2] * d[1][2]) / (Math.hypot(...d[0]) * Math.hypot(...d[1]) || 1)))); if (!at.has(s)) at.set(s, []); at.get(s).push([k, w / l]); } k++; }
-    const len = fn.map(n => Math.hypot(...n)), nor = new Float32Array(pos.length);
-    for (let i = 0; i < k; i++) for (let j = 0; j < 3; j++) { const o = (i * 3 + j) * 3, s = [0, 0, 0]; for (const [f, w] of at.get(key([pos[o], pos[o + 1], pos[o + 2]]))) if ((fn[f][0] * fn[i][0] + fn[f][1] * fn[i][1] + fn[f][2] * fn[i][2]) / len[f] / len[i] > .82) for (let q = 0; q < 3; q++) s[q] += fn[f][q] * w; const l = Math.hypot(...s) || 1; for (let q = 0; q < 3; q++) nor[o + q] = s[q] / l; }
-    const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new T3.BufferAttribute(nor, 3)); return g;
-  }
+  const solid = q => { const g = new T3.BufferGeometry(); g.setAttribute('position', new T3.BufferAttribute(q.pos, 3)); g.setAttribute('normal', new T3.BufferAttribute(q.nor, 3)); return g; };
   // 沿路徑掃出圓線
   function tube(path, r, out, N = 10) {
     const p = path.filter((q, i) => !i || Math.hypot(q[0] - path[i - 1][0], q[1] - path[i - 1][1], q[2] - path[i - 1][2]) > .01); if (p.length < 2) return;
@@ -50,7 +43,7 @@ const View3D = (() => {
 
   const facet = g => { const q = g.toNonIndexed(); q.computeVertexNormals(); return q; }; // 六角螺帽要有稜角
   function init(canvas) {
-    cv = canvas; R = new T3.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); R.toneMapping = T3.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = T3.PCFShadowMap; R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    cv = canvas; R = new T3.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); R.toneMapping = T3.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = T3.PCFShadowMap; R.shadowMap.autoUpdate = false; /* 燈不會動，模型有變才重畫影子 */ R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     scene = new T3.Scene(); scene.background = new T3.Color('#d9d6d1'); cam = new T3.PerspectiveCamera(26, 2, 10, 4000);
     // 攝影棚：灰色房間加幾片柔光板，只拿來做反射
     const room = new T3.Scene(), wall = (c, x, y, z, w, h, d, k = 1, side = T3.DoubleSide) => { const m = new T3.Mesh(new T3.BoxGeometry(w, h, d), new T3.MeshBasicMaterial({ color: new T3.Color(c).multiplyScalar(k), side })); m.position.set(x, y, z); room.add(m); };
@@ -63,10 +56,10 @@ const View3D = (() => {
     bindInput();
   }
   // 一塊板（半邊）的所有零件
-  function part(m, hw, dw) {
+  function part(m, shape) {
     const g = new T3.Group(), T = THICK, d = m.d, mesh = (geom, mat, cast = true) => { const q = new T3.Mesh(geom, mat); q.castShadow = cast; q.receiveShadow = true; g.add(q); return q; };
     const many = (geom, mat, at) => { if (!at.length) return null; const q = new T3.InstancedMesh(geom, mat, at.length), M = new T3.Matrix4(), rot = new T3.Matrix4(); at.forEach((p, i) => { M.makeTranslation(p[0], p[1], p[2]); if (p[3]) M.multiply(rot.makeRotationY(p[3])); q.setMatrixAt(i, M); }); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
-    const shape = plateShape(m, hw, undefined, dw), K0 = m.cas; g.userData.plate = []; if (K0) caseParts(m, shape, g); const n0 = g.children.length; mesh(crease(platePrism(shape), p => [m.W - p[0], -p[2], m.H - p[1]]), mats.plate);
+    const K0 = m.cas, big = meshOf(m, shape); g.userData.plate = []; if (K0) caseParts(m, shape, g); const n0 = g.children.length; mesh(solid(big.plate), mats.plate);
     // 鍵帽與矮軸
     const by = new Map(); for (const k of m.keys) { if (!by.has(k.w)) by.set(k.w, []); by.get(k.w).push([k.X, CAP.lift, k.Y]); }
     for (const [w, at] of by) caps.push(many(capGeo(w), mats.cap, at));
@@ -110,8 +103,8 @@ const View3D = (() => {
   }
   // 底殼、接口、螺絲、軟墊。底殼用左半的方向計算，右半鏡射
   function caseParts(m, shape, g) {
-    const c = m.cas, f = c.flip, X = x => f ? c.W - x : x, s = kaseOf(m, shape), G = new T3.Group(), add = (geom, mat, to = G) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; to.add(q); return q; }; g.add(G); g.userData.kase = G;
-    add(crease(f ? s.tri.map(t => [...t].reverse()) : s.tri, p => [X(p[0]), -p[2], p[1]]), mats.plate);
+    const c = m.cas, f = c.flip, X = x => f ? c.W - x : x, G = new T3.Group(), add = (geom, mat, to = G) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; to.add(q); return q; }; g.add(G); g.userData.kase = G;
+    add(solid(meshOf(m, shape).kase), mats.plate);
     const at = (x, y, geom, mat) => { const q = add(geom, mat); q.position.set(X(x), 0, y); return q; };
     for (const q of c.screws) { at(q.x, q.y, cyl(1.9, 0, 1.3, 28, 1.7), mats.brass); at(q.x, q.y, cyl(.75, 1.2, 1.34, 6), mats.dark); at(q.x, q.y, cyl(1, -c.bolt, 0, 16), mats.brass); at(q.x, q.y, facet(cyl(2.3, -c.zn - 1.6, -c.zn, 6)), mats.brass); }
     // 側壁上的熱熔銅螺母，鎖腳座用
@@ -130,7 +123,7 @@ const View3D = (() => {
   // 調整腳：跟著角度伸縮，底座永遠平貼桌面
   function legParts(m, deg) {
     const c = m.cas, f = c.flip, g = new T3.Group(); if (!c.ears.length || deg < minTilt(c)) return null; const a = deg * Math.PI / 180, L = legsOf(c, deg);
-    for (const [i, l] of kaseOf(m).lugs.entries()) { const tri = lugSolid(l.e, c, i, 1).tri, q = new T3.Mesh(crease(f ? tri.map(t => [...t].reverse()) : tri, p => [f ? c.W - p[0] : p[0], -p[2], p[1]]), mats.plate); q.castShadow = q.receiveShadow = true; g.add(q); for (const b of l.e.bolts) { const n = [f ? -b.n[0] : b.n[0], b.n[1]], o = LUG.gap + LUG.grip, H = new T3.Group(); H.position.set((f ? c.W - b.x : b.x) + n[0] * o, -c.zs, b.y + n[1] * o); H.rotation.y = Math.atan2(n[0], n[1]); g.add(H); for (const [geom, mat] of [[cyl(2.75, 0, 2.2, 32, 2.5), mats.brass], [cyl(1.15, 2.1, 2.24, 6), mats.dark]]) H.add(new T3.Mesh(geom.rotateX(Math.PI / 2), mat)); } } // 腳座和兩顆 M3
+    for (const [i, G] of meshOf(m).lugs.entries()) { const l = { e: c.ears[i] }, q = new T3.Mesh(solid(G), mats.plate); q.castShadow = q.receiveShadow = true; g.add(q); for (const b of l.e.bolts) { const n = [f ? -b.n[0] : b.n[0], b.n[1]], o = LUG.gap + LUG.grip, H = new T3.Group(); H.position.set((f ? c.W - b.x : b.x) + n[0] * o, -c.zs, b.y + n[1] * o); H.rotation.y = Math.atan2(n[0], n[1]); g.add(H); for (const [geom, mat] of [[cyl(2.75, 0, 2.2, 32, 2.5), mats.brass], [cyl(1.15, 2.1, 2.24, 6), mats.dark]]) H.add(new T3.Mesh(geom.rotateX(Math.PI / 2), mat)); } } // 腳座和兩顆 M3
     c.ears.forEach((e, i) => { const { p, bolt } = L[i], E = new T3.Group(), add = (geom, mat) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; E.add(q); return q; }; E.position.set(f ? c.W - e.x : e.x, 0, e.y); g.add(E); const y0 = -c.D - p + CS.foot, y1 = y0 + bolt, th = [], n = Math.round(bolt); for (let k = 0; k <= n * 2; k++) th.push(ring(k % 2 ? 2.95 : 2.55, 2, 0, y0 + bolt * k / n / 2, 24)); th.reverse(); add(loft([[ring(.001, 2, 0, y1, 24), ring(2.55, 2, 0, y1, 24)], th]), mats.brass);
       const zt = -(c.D - CS.ear); add(facet(cyl(5.77, zt, zt + 5, 6)), mats.brass); add(facet(cyl(5.77, -c.D + .4, -c.D + 5.4, 6)), mats.brass); add(facet(cyl(5.2, y0, y0 + 3, 6)), mats.silver);
       const F = new T3.Group(); F.position.set(0, -c.D - p, 0); F.rotation.z = f ? a : -a; E.add(F); const b = q => { q.castShadow = q.receiveShadow = true; F.add(q); }; b(new T3.Mesh(cyl(9.6, 0, 2.6, 40), mats.rubber)); b(new T3.Mesh(cyl(9, 2.6, 5, 40, 7), mats.dark)); b(new T3.Mesh(cyl(7, 5, CS.foot, 32, 4), mats.dark)); }); return g;
@@ -141,7 +134,7 @@ const View3D = (() => {
   function show(ms, o) {
     if (!R) { init(o.canvas); if (ms.length > 1) look.az = -.26; } const key = o.key; if (built !== key) {
       if (world) { scene.remove(world); world.traverse(q => { if (q.geometry && ![...capG.values()].includes(q.geometry)) q.geometry.dispose(); }); } world = new T3.Group(); caps = []; halves = []; let x = 0, h = 0; const cs = ms[0].cas, gap = cs && cs.ears.length ? 74 : cs ? 30 : 24;
-      ms.forEach((m, i) => { const g = part(m, o.hw, o.dw), t = new T3.Group(); t.position.set(x, 0, 0); t.add(g); halves.push({ m, g, t }); x += m.W + (i < ms.length - 1 ? gap : 0); h = Math.max(h, m.H); world.add(t); }); world.position.set(-x / 2, 0, -h / 2); scene.add(world); size = [x + (cs ? 8 : 0), h + (cs ? 14 : 0)]; built = key; const { key: L, under: K } = scene.userData, s = Math.max(x, h) * .62 + 20; L.position.set(-s * .7, s * 1.5, -s * .55); K.position.set(s * .5, -s * 1.4, s * .4); Object.assign(L.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: s * 4 }); L.shadow.camera.updateProjectionMatrix();
+      ms.forEach((m, i) => { const g = part(m, o.shape(m)), t = new T3.Group(); t.position.set(x, 0, 0); t.add(g); halves.push({ m, g, t }); x += m.W + (i < ms.length - 1 ? gap : 0); h = Math.max(h, m.H); world.add(t); }); world.position.set(-x / 2, 0, -h / 2); scene.add(world); size = [x + (cs ? 8 : 0), h + (cs ? 14 : 0)]; built = key; const { key: L, under: K } = scene.userData, s = Math.max(x, h) * .62 + 20; L.position.set(-s * .7, s * 1.5, -s * .55); K.position.set(s * .5, -s * 1.4, s * .4); Object.assign(L.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: s * 4 }); L.shadow.camera.updateProjectionMatrix();
     }
     // 墊高角度與要看的零件：不用重建模型
     only = o.only || 'all'; dimOn = o.dims !== false; dimCv = o.marks || null;
@@ -150,7 +143,7 @@ const View3D = (() => {
         const up = seeC && c.ears.length && deg >= minTilt(c); if (!up) continue; if (q.leg = legParts(m, deg)) g.add(q.leg);
         const a = deg * Math.PI / 180 * (c.flip ? -1 : 1), x = c.flip ? m.W - c.pads[0][0] : c.pads[0][0]; g.position.set(-x, D, 0); t.position.set(q.x0 + x, -D, 0); t.rotation.z = a; hi = Math.max(hi, 9 + Math.sin(Math.abs(a)) * (m.W + 14)); }
     }
-    const [cc, cr] = CAPC[o.cap] || CAPC.black, [pc, pr] = PLC[o.plate] || PLC.black; mats.cap.color.set(cc); mats.cap.roughness = cr; mats.plate.color.set(pc); mats.plate.roughness = pr; for (const c of caps) c.visible = !o.bare && !(o.only === 'case' && ms[0].cas); draw();
+    const [cc, cr] = CAPC[o.cap] || CAPC.black, [pc, pr] = PLC[o.plate] || PLC.black; mats.cap.color.set(cc); mats.cap.roughness = cr; mats.plate.color.set(pc); mats.plate.roughness = pr; for (const c of caps) c.visible = !o.bare && !(o.only === 'case' && ms[0].cas); R.shadowMap.needsUpdate = true; draw();
   }
   // 外殼的長寬高：投影到畫面上再畫線和字，轉到哪個角度都看得清楚。box：左半方向的範圍，跟著模型一起轉
   let dimOn = true, dimCv = null;
@@ -177,7 +170,7 @@ const View3D = (() => {
     paint(cv.clientWidth, cv.clientHeight);
   }
   function paint(w, h, pr) {
-    if (pr) R.setPixelRatio(pr); R.setSize(w, h, false); cam.aspect = w / h;
+    if (pr) R.setPixelRatio(pr); { const r = R.getPixelRatio(); if (cv.width !== Math.floor(w * r) || cv.height !== Math.floor(h * r)) R.setSize(w, h, false); } cam.aspect = w / h;
     // 依目前角度把整把鍵盤放進畫面
     const { az, el } = look, dir = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], back = el < 0, cy = (lo + hi) / 2, up = [-Math.sin(az) * Math.sin(el), Math.cos(el), -Math.cos(az) * Math.sin(el)], rt = [Math.cos(az), 0, -Math.sin(az)], tv = Math.tan(cam.fov * Math.PI / 360), th = tv * cam.aspect, mh = dimOn ? 1 - (w < 520 ? 90 : 170) / Math.max(w, 260) : 1, mv = dimOn ? 1 - 60 / Math.max(h, 260) : 1; let D = 0;
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; for (const x of [-1, 1]) for (const y of [lo - cy, hi - cy]) for (const z of [-1, 1]) { const p = [x * size[0] / 2, y, z * size[1] / 2], f = dot(p, dir); D = Math.max(D, f + Math.abs(dot(p, rt)) / th / mh, f + Math.abs(dot(p, up)) / tv / mv); }

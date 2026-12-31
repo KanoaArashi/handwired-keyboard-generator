@@ -89,6 +89,7 @@ node test/check.mjs   # 檢查走線、軸腳、定位板和底殼網格、強�
 | `src/solid.js` | 定位板的 3D 列印模型 |
 | `src/case.js` | 底殼、側壁鏤空、接口和它的銅線、腳座、零件表 |
 | `src/strength.js` | 估算按鍵下沉多少，太軟就補強 |
+| `src/engine.js` | 頁面和背景執行緒共用的計算入口，算穩固度和 3D 模型時畫面不會停住 |
 | `src/view3d.js` | 3D 預覽 |
 | `src/page.head.html`、`src/page.ui.js` | 頁面和操作 |
 | `vendor/` | 第三方程式庫與授權 |
