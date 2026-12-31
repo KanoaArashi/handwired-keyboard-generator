@@ -408,7 +408,8 @@ function route(keys, opt = {}) {
   // 板框：線離板邊 INSET；主控的 USB 端和尾端可以貼到板邊 1 mm
   const mr = { u0: mu0 - (dF[0] ? 1 : INSET), u1: mu1 + (dF[0] ? 1 : INSET), v0: mv0 - (dF[1] ? 1 : INSET), v1: mv1 + (dF[1] ? 1 : INSET) }, ex = Object.values(ext).flat().map(q => fw(...q));
   const own = { far: b0.u0 - Math.min(b0.u0 - INSET - 1, c.u0 - INSET, mr.u0, ...ex.map(q => q[0] - INSET)), near: Math.max(b0.u1 + INSET + 1, c.u1 + INSET, mr.u1, ...ex.map(q => q[0] + INSET)) - b0.u1, lo: b0.v0 - Math.min(free.lo, mr.v0, ...ex.map(q => q[1] - INSET)), hi: Math.max(free.hi, mr.v1, ...ex.map(q => q[1] + INSET)) - b0.v1 };
-  const geo = { ...own, x: mu0 - b0.u1, y: mv0 - b0.v0, bl: bank.dist || 0, fl: o.at || (lie ? o.gx : o.gy) != null || !dF[1] ? 0 : pos < 0.5 ? -1 : 1 }, M4 = o.pad ? Object.fromEntries(Object.keys(own).map(k => [k, Math.max(own[k], o.pad[k])])) : own; // 左右對稱：較小的那一半在四周補到一樣大
+  const geo = { ...own, x: mu0 - b0.u1, y: mv0 - b0.v0, bl: bank.dist || 0, fl: o.at || (lie ? o.gx : o.gy) != null || !dF[1] ? 0 : pos < 0.5 ? -1 : 1 }, M4 = o.pad ? Object.fromEntries(Object.keys(own).map(k => [k, Math.max(own[k], o.pad[k])])) : own, even = !!o.even && lie && Math.abs((bk(mu0, mv0)[0] + bk(mu1, mv1)[0]) / 2 - kw / 2) < 0.06; // 左右對稱：較小的那一半在四周補到一樣大
+  if (even) M4[face.l] = M4[face.r] = Math.max(M4[face.l], M4[face.r]); // 一體式、主控置中：左右留一樣寬
   const ox2 = M4[face.l], oy = M4[face.t], W = ox2 + kw + M4[face.r], H = oy + kh + M4[face.b], [cx0, cy0] = bk(mu0, mv0), [cx1, cy1] = bk(mu1, mv1), mx = Math.min(cx0, cx1) + ox2, my = Math.min(cy0, cy1) + oy;
   for (const k of all) { k.X += ox2; k.Y += oy; }
   for (const l of lines) for (const p of l.pts) { p.x += ox2; p.y0 += oy; if (p.y1) p.y1 += oy; }
@@ -487,7 +488,7 @@ function route(keys, opt = {}) {
   for (const [a, b] of B.holes) { const [x, y] = spin(a, b); cut.push({ t: 'circle', x: mx + x, y: my + y, r: 1.05 - o.kerf }); }
   let box = null;
   if (o.dio === 'bank') { const q = diodes.flatMap(d => d.pts), xs = q.map(v => v[0]), ys = q.map(v => v[1]), px = vert ? 1.5 : 1, py = vert ? 1 : 1.5, x = Math.min(...xs) - px, y = Math.min(...ys) - py; box = { x, y, w: Math.max(...xs) + px - x, h: Math.max(...ys) + py - y, side: vert ? o.bs : outLeft ? 'left' : 'right', bx: bank.bx, by: bank.by, gx: bank.dist - 1 }; }
-  const out = { errors, v: o.v, push, vert, mir, mids: mids.map(([x, r]) => [x - ox2, r]), ball, W, H, R, C, box, round: o.round, keys: rows.flat(), encs, need, rows, nets, joints, diodes, bank: o.dio === 'bank', cut, mcu, avail, d: o.d, P, block: { x: ox2, y: oy, w: kw, h: kh, top: oy + kt, bot: oy + kb }, geo };
+  const out = { errors, v: o.v, push, vert, mir, even, mids: mids.map(([x, r]) => [x - ox2, r]), ball, W, H, R, C, box, round: o.round, keys: rows.flat(), encs, need, rows, nets, joints, diodes, bank: o.dio === 'bank', cut, mcu, avail, d: o.d, P, block: { x: ox2, y: oy, w: kw, h: kh, top: oy + kt, bot: oy + kb }, geo };
   if (mir) { // 翻回實際座標
     const f = x => W - x, pt = q => { q[0] = f(q[0]); };
     for (const k of new Set([...out.keys, ...encs])) { k.X = f(k.X); k.x = -k.x - k.w; k.cx = k.x + k.w / 2; }
@@ -693,10 +694,11 @@ function wireDxf(m) { // 背面視角（鏡像），與焊接時看到的方向�
   for (const n of m.nets) s.push({ t: 'line', layer: { row: 'ROW', col: 'COL', key: 'KEY', enc: 'ENCODER' }[n.kind], pts: n.pts.map(p => [f(p[0]), p[1]]) });
   for (const d of m.diodes) s.push({ t: 'line', layer: 'DIODE', pts: d.pts.map(p => [f(p[0]), p[1]]) });
   for (const j of m.joints) s.push({ t: 'circle', layer: 'JOINT', x: f(j.x), y: j.y, r: 0.6 });
+  for (const n of m.lw || []) { const e = n.pts[n.pts.length - 1]; s.push({ t: 'line', layer: 'LINK', pts: n.pts.map(p => [f(p[0]), p[1]]) }, { t: 'circle', layer: 'JOINT', x: f(e[0]), y: e[1], r: 0.6 }); }
   return dxf(s);
 }
-const rank = (m, n) => (m.vert ? { key: 0, col: 1, row: 2, enc: 3 } : { key: 0, row: 1, col: 2, enc: 3 })[n.kind], KIND = { key: '單鍵線', row: '列線', col: '欄線', enc: '旋鈕線' };
-const EP = { SW: '按壓', A: 'A 相', B: 'B 相', G: '接地' }, netName = n => n.kind === 'enc' ? `旋鈕${n.n} ${EP[n.p]}` : n.id, netTo = n => n.kind === 'key' ? '二極體陽極' : n.p === 'G' ? 'GND' : 'GP' + n.gp;
+const rank = (m, n) => (m.vert ? { key: 0, col: 1, row: 2, enc: 3 } : { key: 0, row: 1, col: 2, enc: 3 })[n.kind], KIND = { key: '單鍵線', row: '列線', col: '欄線', enc: '旋鈕線', link: '接口線' };
+const EP = { SW: '按壓', A: 'A 相', B: 'B 相', G: '接地' }, netName = n => n.kind === 'enc' ? `旋鈕${n.n} ${EP[n.p]}` : n.kind === 'link' ? '接口 ' + n.id : n.id, netTo = n => n.kind === 'key' ? '二極體陽極' : n.p === 'G' ? 'GND' : 'GP' + n.gp;
 const ordered = m => m.nets.map((n, i) => i).sort((a, b) => rank(m, m.nets[a]) - rank(m, m.nets[b]) || a - b);
 
 const KC = { '`': 'GRV', '-': 'MINS', '=': 'EQL', '[': 'LBRC', ']': 'RBRC', '\\': 'BSLS', ';': 'SCLN', "'": 'QUOT', ',': 'COMM', '.': 'DOT', '/': 'SLSH', back: 'BSPC', enter: 'ENT', ent: 'ENT', space: 'SPC', sp: 'SPC', tab: 'TAB', caps: 'CAPS', esc: 'ESC', shift: 'LSFT', ctrl: 'LCTL', win: 'LGUI', alt: 'LALT', menu: 'APP', '': 'NO', left: 'LEFT', right: 'RGHT', up: 'UP', down: 'DOWN', del: 'DEL' };
@@ -809,6 +811,7 @@ const csvq = v => { v = String(v); if (/^[=+\-@]/.test(v) && !/^-?\d/.test(v)) v
 function csv(m) {
   const L = [['線號', '類型', 'Pico 腳號', 'GPIO', '圖面長度 mm', '建議裁切 mm', '鍵上焊點數', '依序焊接的鍵']];
   for (const i of ordered(m)) { const n = m.nets[i]; L.push([netName(n), KIND[n.kind], n.pin ?? '', netTo(n), n.len.toFixed(0), Math.ceil((n.len + 20) / 10) * 10, n.p === 'G' ? 2 : n.keys.length, n.kind === 'enc' ? netName(n) + (n.p === 'G' ? '（中間腳與按壓腳各一點）' : '') : n.keys.map(k => k.l || '無標籤').join(' ')]); }
+  for (const n of m.lw || []) L.push([netName(n), KIND.link, n.pin, n.id, n.len.toFixed(0), Math.ceil((n.len + 20) / 10) * 10, 0, `接口 ${n.slot} 號腳`]);
   return '\ufeff' + L.map(r => r.map(csvq).join(',')).join('\r\n') + '\r\n';
 }
 

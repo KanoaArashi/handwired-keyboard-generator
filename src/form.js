@@ -1,3 +1,4 @@
+const mean = a => a.reduce((p, q) => p + q, 0) / a.length;
 // ---- 貼合外框與仿生鏤空 ----
 // 多邊形的聯集、交集、縮放用 Clipper（Angus Johnson，Boost Software License 1.0）。座標單位 mm，內部放大一萬倍取整數
 const CL = ClipperLib, SCL = 1e4, PM = { rim: 5, strut: 3, cell: 330, snug: 7.5,  screw: 3.4, span: 62 };
@@ -37,11 +38,13 @@ function along(ring, d, st, mx) {
 // 外框支撐柱的位置：每一格一根，轉彎的地方改用短的
 function rimOf(ring, W) { const D = RIM - 1.2, A = along(ring, RIM / 2, 1, W / 2), n = Math.max(3, Math.round(A.length / U)), I = offset([ring], -0.25), ok = (p, l) => I.length && pill(...p, l, D).every(q => inRing(q, I[0])); return Array.from({ length: n }, (_, i) => A[Math.round(i * A.length / n) % A.length]).flatMap(p => { const l = [PW, 5.4, D].find(l => ok(p, l)); return l ? [[...p, l]] : []; }); }
 // 螺絲孔：先挑最靠近四個角的位置，再把沿邊距離拉太開的地方補上
-function screwsOf(ring, ms, flips, W, H, notch) {
+function screwsOf(ring, ms, flips, W, H, notch, even, no) {
   const A = along(ring, PM.screw, 1.5, W / 2), D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), bad = new Set(), box = (r, e) => A.forEach((p, i) => { if (p[0] > r.x - e && p[0] < r.x + r.w + e && p[1] > r.y - e && p[1] < r.y + r.h + e) bad.add(i); }), out = [];
   ms.forEach((m, j) => { const F = r => flips[j] ? { ...r, x: W - r.x - r.w } : r; box(F(m.mcu), 4.4); if (m.box) box(F(m.box), 4); for (const k of [...m.keys, ...m.encs]) box(F(pocketOf(k)), 3.2);
     const e = 2.85 + m.d / 2; for (const n of m.nets) for (let i = 1; i < n.pts.length; i++) { const [a, b] = [n.pts[i - 1], n.pts[i]].map(q => flips[j] ? [W - q[0], q[1]] : q), x0 = Math.min(a[0], b[0]) - e, x1 = Math.max(a[0], b[0]) + e, y0 = Math.min(a[1], b[1]) - e, y1 = Math.max(a[1], b[1]) + e; A.forEach((p, t) => { if (p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1 && !bad.has(t) && ptSeg(p, a, b) < e) bad.add(t); }); } });
-  const ok = A.filter((p, i) => !bad.has(i) && !(notch && inRing(p, notch))); if (!ok.length) return [];
+  const ok = A.filter((p, i) => !bad.has(i) && !(notch && inRing(p, notch)) && !(no && no(p[0], p[1]))); if (!ok.length) return [];
+  // 左右對稱的板子：螺絲成對放，靠近中線的直接放在中線上
+  if (even) { const mid = p => ok.filter(q => Math.abs(q[0] - W / 2) < 0.8).reduce((a, b) => !a || D(b, p) < D(a, p) ? b : a, null), add = s => { const c = Math.abs(s[0] - W / 2) < PM.span / 3 && mid(s); if (c && D(c, s) < PM.span / 2.5) out.push([W / 2, c[1]]); else out.push(s, [W - s[0], s[1]]); }; for (const c of [[0, 0], [0, H]]) add(ok.reduce((a, b) => D(b, c) < D(a, c) - 1e-6 ? b : a)); for (let g = 0; g < 8; g++) { const far = ok.filter(p => p[0] <= W / 2 + 1).map(p => [Math.min(...out.map(q => D(p, q))), p]).reduce((a, b) => b[0] > a[0] + 1e-6 ? b : a, [0]); if (far[0] < PM.span) break; add(far[1]); } return out.map(p => [r3(p[0]), r3(p[1])]); }
   for (const c of [[0, 0], [W, 0], [0, H], [W, H]]) { const s = ok.reduce((a, b) => D(b, c) < D(a, c) - 1e-6 ? b : a); if (!out.some(q => D(q, s) < 30)) out.push(s); }
   for (let g = 0; g < 10; g++) { const far = ok.map(p => [Math.min(...out.map(q => D(p, q))), p]).reduce((a, b) => b[0] > a[0] + 1e-6 ? b : a); if (far[0] < PM.span) break; out.push(far[1]); }
   return out.map(p => [r3(p[0]), r3(p[1])]);
@@ -67,7 +70,7 @@ function cellsOf(F, t, A0, draft) {
     for (const c of C) {
       let poly = [[x0 - 1, y0 - 1], [x1 + 1, y0 - 1], [x1 + 1, y1 + 1], [x0 - 1, y1 + 1]];
       for (const q of C) if (q !== c) { const L = Math.sqrt(D2(q, c)); if (L < 1e-6) continue; const nx = (q[0] - c[0]) / L, ny = (q[1] - c[1]) / L, w = nx * (q[0] + c[0]) / 2 + ny * (q[1] + c[1]) / 2 - t / 2; poly = half(poly, nx, ny, w); if (poly.length < 3) break; }
-      if (poly.length < 3) continue; let P = clip('and', [turn(poly)], comp);
+      if (poly.length < 3) continue; const bx = [0, 1].map(i => [Math.min(...poly.map(p => p[i])), Math.max(...poly.map(p => p[i]))]), near = r => [0, 1].every(i => Math.min(...r.map(p => p[i])) < bx[i][1] && Math.max(...r.map(p => p[i])) > bx[i][0]); let P = clip('and', [turn(poly)], comp.filter((r, i) => !i || near(r)));
       for (const h of P.filter(r => area2(r) < 0)) { const x = mean(h.map(p => p[0])), y = mean(h.map(p => p[1])); P = clip('not', P, [rectRing(x - t / 2, y0 - 2, t, y1 - y0 + 4), rectRing(x0 - 2, y - t / 2, x1 - x0 + 4, t)]); } // 洞裡有浮空的島，用十字骨架接住
       for (const p of P.filter(r => area2(r) > 0)) for (const e of eggs(p, t)) out.push(...pebble(e, draft));
     }
@@ -98,7 +101,7 @@ function pebble(p, draft) {
   let O = null; for (const r of [9, 7.5, 6, 5, 4, 3, 2.2, 1.5]) { if (Math.PI * r * r > A * 1.05) continue; const o = openP([p], r, 0.05).filter(q => area2(q) > 40); if (areaOf(o) > 0.91 * A) { O = o; break; } } if (!O) O = openP([p], 1.2).filter(q => area2(q) > 40);
   return O.flatMap(o => { // 直邊揉成弧線，再裁回原本的細胞裡，骨架不會變細
     const L = o.reduce((s, q, i) => s + Math.hypot(q[0] - o[(i + 1) % o.length][0], q[1] - o[(i + 1) % o.length][1]), 0), n = Math.max(24, Math.round(L / 0.9)); let r = along0(o, n); const it = Math.round(Math.min(40, (n / 14) ** 2 * 1.2)); r = blur(r, it);
-    return openP(clip('and', [r], [o]), 1.6, 0.03).filter(q => area2(q) > 40).map(q => tidy(closeP([q], 2, 0.03)[0])); });
+    return openP(clip('and', [r], [o]), 1.6, 0.03).filter(q => area2(q) > 40).map(q => tidy(area2(q) > 0.9995 * area2(hull(q)) ? q : closeP([thin(q, 0.004)], 2, 0.03)[0])); }); // 本來就是凸的不必再揉
 }
 const blur = (r, it) => { const n = r.length; for (let k = 0; k < it; k++) r = r.map((q, i) => { const a = r[(i + n - 1) % n], b = r[(i + 1) % n]; return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4]; }); return r; };
 const along0 = (r, n) => { const L = r.map((p, i) => Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1])), T = L.reduce((a, b) => a + b, 0), out = []; let i = 0, s = 0; for (let k = 0; k < n; k++) { const t = k * T / n; while (s + L[i] < t) s += L[i++]; const a = r[i], b = r[(i + 1) % r.length], q = (t - s) / (L[i] || 1); out.push([a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]); } return out; };
@@ -109,7 +112,7 @@ const softClip = (wins, inner) => clip('and', wins.map(w => turn(w)), inner).fil
 // 算好整把鍵盤的外框、螺絲孔、外框支撐柱的位置，寫回每一塊板。look：{ fit: 外框貼著零件, bio: 仿生鏤空 }。兩半的外框尺寸與主控對稱時，用兩半的聯集，結果一定對稱
 function fitForm(ms, look) {
   for (const m of ms) { m.look = look; delete m.form; } if ((!look.fit && !look.bio) || ms.some(m => m.errors.length)) return;
-  const k = look.bio ? { close: 18, round: 8.5, flow: 8 } : { close: 12, round: 6, flow: 5 }, two = ms.length > 1 && mirrored(ms[0], ms[1], false), put = (m, ring, sc, rim, flip) => { m.form = { ring, rim, flip }; m.cut = m.cut.filter(c => !c.screw).map((c, i) => i ? c : { t: 'poly', ring, x: 0, y: 0, w: m.W, h: m.H, r: 0 }).concat(sc.map(([x, y]) => ({ t: 'circle', x, y, r: 1.1, screw: true }))); };
-  const go = (g, fl) => { const m = g[0], C = look.fit ? g.flatMap((q, i) => contentOf(q, fl[i])) : [[0, 0, m.W, m.H]], ring = outlineOf(C, m.W, m.H, k), u = usbRoom({ ...m, form: { ring }, cut: m.cut.filter(c => !c.screw) }, m.mcu.usb), nt = u && u.cut ? rr(swapR(u.side, { x: u.x0 - 4, y: u.up ? -9 : u.y - 4, w: u.x1 - u.x0 + 8, h: u.up ? u.y + 13 : 999 })) : null; return [ring, screwsOf(ring, g, fl, m.W, m.H, nt), rimOf(ring, m.W)]; };
-  if (two) { const [r, s, a] = go(ms, [false, true]), W = ms[0].W; put(ms[0], r, s, a, false); put(ms[1], flipX([r], W)[0], s.map(([x, y]) => [r3(W - x), y]), a.map(([x, y, dx, dy, l]) => [W - x, y, -dx, dy, l]), true); } else for (const m of ms) put(m, ...go([m], [false]), false);
+  const k = look.bio ? { close: 18, round: 8.5, flow: 8 } : { close: 12, round: 6, flow: 5 }, two = ms.length > 1 && mirrored(ms[0], ms[1], false), put = (m, ring, sc, rim, nt, flip) => { m.form = { ring, rim, flip, nt }; m.cut = m.cut.filter(c => !c.screw).map((c, i) => i ? c : { t: 'poly', ring, x: 0, y: 0, w: m.W, h: m.H, r: 0 }).concat(sc.map(([x, y]) => ({ t: 'circle', x, y, r: 1.1, screw: true }))); };
+  const go = (g, fl) => { const m = g[0], C = look.fit ? g.flatMap((q, i) => contentOf(q, fl[i])) : [[0, 0, m.W, m.H]], ring = outlineOf(C, m.W, m.H, k), u = usbRoom({ ...m, form: { ring }, cut: m.cut.filter(c => !c.screw) }, m.mcu.usb), nt = u && u.cut ? rr(swapR(u.side, { x: u.x0 - 4, y: u.up ? -9 : u.y - 4, w: u.x1 - u.x0 + 8, h: u.up ? u.y + 13 : 999 })) : null; return [ring, screwsOf(ring, g, fl, m.W, m.H, nt, g.length > 1 && !two), rimOf(ring, m.W), nt]; };
+  if (two) { const [r, s, a, nt] = go(ms, [false, true]), W = ms[0].W; put(ms[0], r, s, a, nt, false); put(ms[1], flipX([r], W)[0], s.map(([x, y]) => [r3(W - x), y]), a.map(([x, y, dx, dy, l]) => [W - x, y, -dx, dy, l]), nt && flipX([nt], W)[0], true); } else for (const m of ms) put(m, ...(m.even ? go([m, m], [false, true]) : go([m], [false])), false);
 }

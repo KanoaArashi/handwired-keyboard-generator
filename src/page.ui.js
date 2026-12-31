@@ -18,7 +18,7 @@ const fit = keys => {
   return keys;
 };
 $('preset').innerHTML = '<option value="">自訂</option>' + Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
-let S = { op: '', lay: 0, cat: 'abc', slot: 'tl', wires: {}, keys: [], tab: 1, sel: null, net: -1, nid: 1, set: { snap: '0.25', kerf: '0', sym: '0', view: 'back', round: '2', preset: 'split48', split: '1', board: 'pico', ball: '1', d: '1', dio: 'bank', look: 'two', cur: '0', plate: '1', make: 'print', form: 'fit', holes: 'grid', hw: '14', dw: '0.7', bed: '220', capc: 'black', platec: 'black', bcase: '1', lnk: 'gx', lnkat: 'back', tilt: '10', cbw: String(CB.w), cbl: String(CB.l), show3: 'all' }, mcu: [{ side: 'right', pos: 0, usb: 'up' }, { side: 'left', pos: 0, usb: 'up' }] }, undo = [], redo = [], M = null, MS = [], CK = null, drag = null, note = '', note2 = '', nsel = -1, Z = { k: 1, x: 0, y: 0 }, FA = [], PL = [null, null], OFF = [0, 0];
+let S = { op: '', lay: 0, cat: 'abc', slot: 'tl', wires: {}, keys: [], tab: 1, sel: null, net: -1, nid: 1, set: { snap: '0.25', kerf: '0', sym: '0', view: 'back', round: '2', preset: 'split48', split: '1', board: 'pico', ball: '1', d: '1', dio: 'bank', look: 'two', cur: '0', plate: '1', make: 'print', form: 'fit', holes: 'grid', hw: '14', dw: '0.7', bed: '220', capc: 'black', platec: 'black', bcase: '1', lnk: 'm8', lnkat: 'back', feet: '0', tilt: '10', show3: 'all' }, mcu: [{ side: 'right', pos: 0, usb: 'up' }, { side: 'left', pos: 0, usb: 'up' }] }, undo = [], redo = [], M = null, MS = [], CK = null, drag = null, note = '', note2 = '', nsel = -1, Z = { k: 1, x: 0, y: 0 }, FA = [], PL = [null, null], OFF = [0, 0];
 const load = p => {
   const c = PRESETS[p][2]; S.keys = fit(PRESETS[p][1]().map(k => ({ ...k, h: k.h || 0, id: S.nid++ }))); S.sel = null; S.lay = 0; S.net = -1; S.wires = {};
   Object.assign(S.set, { split: c.split ? '1' : '0', board: c.board, ball: c.ball === false ? '0' : '1', dio: c.dio || 'bank', cur: '0' });
@@ -76,26 +76,40 @@ const keep = () => { try { localStorage.setItem('hw-kb-2', JSON.stringify(S)); }
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 
 const clampN = (v, a, b, d) => Math.max(a, Math.min(b, num(v) ?? d));
+const caseOpt = (on, level, aid) => ({ on: on && printing() && S.set.bcase === '1', link: S.set.lnk, side: S.set.lnkat, feet: +S.set.feet, level, aid });
+// 穩固度：畫面先出來，停手之後才在背景算。太軟就補強一級再算，最多三級。算過的排列會記住
+const FIRMS = new Map(); let FK = '', firmT = 0, firmJob = null;
+const firmKey = () => { const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, tilt, show3, ...set } = S.set; return JSON.stringify([S.keys.map(k => [k.id, k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set]); };
+const firmRun = () => firmSteps((level, aid) => { if (!level) return MS; const ms = MS.map(m => ({ ...m, cut: [...m.cut] })); planCase(ms, caseOpt(true, level, aid)); return ms; }, (m, level) => level ? plateShape(m, +S.set.hw, undefined, +S.set.dw) : shapeOf(m));
+const firmEnd = r => { firmJob = null; if (!r) return; FIRMS.set(FK, r); if (FIRMS.size > 40) FIRMS.delete(FIRMS.keys().next().value); if (r.level) calc(); else MS.forEach((m, i) => { if (m.cas) m.cas.firm = r.firm[i]; }); };
+function firmLater() { clearTimeout(firmT); firmJob = null; if (!MS.some(m => m.cas) || MS.some(m => m.errors.length) || FIRMS.has(FK)) return; const job = firmJob = { key: FK, it: null }, go = () => { if (firmJob !== job || job.key !== FK) return; if (drag) { firmT = setTimeout(go, 400); return; } job.it = job.it || firmRun(); const r = job.it.next(); if (r.done) { firmEnd(r.value); draw(); } else firmT = setTimeout(go, 20); }; firmT = setTimeout(go, 500); }
+// 存檔前一定要有結果
+function firmNow() { clearTimeout(firmT); if (!MS.some(m => m.cas) || MS.some(m => m.errors.length) || FIRMS.has(FK)) return; const it = firmRun(); let r; do r = it.next(); while (!r.done); firmEnd(r.value); draw(); }
+const firmBad = () => new Set(MS.flatMap(m => m.cas && m.cas.firm ? [...m.cas.firm.soft, ...m.cas.firm.tip] : []));
+function firmText(only) {
+  const F = MS.filter(m => m.cas).map(m => m.cas.firm); if (!F.length) return ''; if (F.some(f => !f)) return only ? '' : '穩固度計算中。'; const name = q => q.map(id => `「${esc(S.keys.find(k => k.id === id)?.l || '無標籤')}」`).slice(0, 6).join('') + (q.length > 6 ? `等 ${q.length} 顆` : ''), mm = Math.max(...F.map(f => f.mm)), soft = F.flatMap(f => f.soft), tip = F.flatMap(f => f.tip).filter(id => !soft.includes(id)), lv = (FIRMS.get(FK) || {}).level, up = ['', '軟的鍵旁邊加支撐柱，中間加腳墊', '底面加厚到 4 mm、軟的鍵旁邊加支撐柱', '底面加厚到 4 mm、支撐柱加密'][lv || 0];
+  return (only ? '' : `穩固度${soft.length ? '偏軟' : '足夠'}：最軟的鍵按 3 公斤下沉 ${mm.toFixed(1)} mm。${up ? `已自動補強：${up}。` : ''}`) + (soft.length ? `${name(soft)}偏軟，按 3 公斤會下沉 ${mm.toFixed(1)} mm（上限 ${MAT.ok} mm）。讓它靠近其他按鍵，或在旁邊加鍵。` : '') + (tip.length ? `${name(tip)}在腳墊外面太遠，用力按會翹起來。往中間移，或換腳座位置。` : '');
+}
 // quick：拖曳途中不做走線檢查；quick 為 1 時連其他走法都不試
 function calc(quick) {
-  const k = printing() ? 0 : Math.max(0, Math.min(0.3, num(S.set.kerf) ?? 0)), opt = h => ({ kerf: k, round: +S.set.round, board: S.set.board, d: +S.set.d, dio: S.set.dio, ball: S.set.ball === '1', serial: isSplit(), ...S.mcu[h] });
+  const k = printing() ? 0 : Math.max(0, Math.min(0.3, num(S.set.kerf) ?? 0)), opt = h => ({ kerf: k, round: +S.set.round, board: S.set.board, d: +S.set.d, dio: S.set.dio, ball: S.set.ball === '1', serial: isSplit(), even: !isSplit(), ...S.mcu[h] });
   const part = h => build(isSplit() ? halfOf(h) : S.keys, opt(h), quick);
   MS = !isSplit() ? [part(0)] : sym() && halfOf(0).length && halfOf(1).length ? buildPair(halfOf(0), halfOf(1), opt(0), opt(1), quick) : [part(0), part(1)]; M = MS[cur()]; if (!quick) MS.forEach((m, i) => { if (!m.errors.length) applyWires(m, S.wires, i); });
-  fitForm(MS, { fit: S.set.form !== 'rect', bio: printing() && S.set.holes === 'bone', draft: !!quick }); planCase(MS, { on: !quick && printing() && S.set.bcase === '1', link: S.set.lnk, side: S.set.lnkat, bw: clampN(S.set.cbw, 12, 26, CB.w), bl: clampN(S.set.cbl, 8, 24, CB.l) });
+  fitForm(MS, { fit: S.set.form !== 'rect', bio: printing() && S.set.holes === 'bone', draft: !!quick }); FK = quick ? '' : firmKey(); const F0 = FIRMS.get(FK); planCase(MS, caseOpt(!quick, F0 ? F0.level : 0, F0 ? F0.aid : [])); if (F0) MS.forEach((m, i) => { if (m.cas) m.cas.firm = F0.firm[i]; });
   CK = quick || M.errors.length ? null : check(M);
   for (const i of [0, 1]) { // 每塊定位板在排列座標（u）裡的位置
     const m = MS[i], ks = S.keys.filter(q => !isSplit() || q.h === i);
     if (m && !m.errors.length) { const t = [...m.keys, ...m.encs][0], q = ks.find(z => z.id === t.id); PL[i] = { m, x: q.x + q.w / 2 - t.X / U, y: q.y + .5 - t.Y / U, w: m.W / U, h: m.H / U }; } // 用實際的鍵對位：對稱時板子可能比這一半的鍵多留一列
     else if (!quick || !m) PL[i] = null;
   }
-  if (M.nets && S.net >= M.nets.length) S.net = -1;
+  if (M.nets && S.net >= wires(M).length) S.net = -1;
 }
-const lieOf = c => c.side === 'top' || c.side === 'bottom', copper = ms => ms.some(m => m.errors.length) ? 0 : ms.reduce((s, m) => s + m.nets.reduce((q, n) => q + n.len + 20, 0), 0) / 1000; // 銅線總長（m），每條含 20 mm 裁切餘量
+const nlen = m => m.nets.reduce((q, n) => q + n.len + 20, 0), mlen = m => nlen(m) + (m.lw || []).reduce((q, n) => q + n.len + 20, 0), lieOf = c => c.side === 'top' || c.side === 'bottom', copper = (ms, own) => ms.some(m => m.errors.length) ? 0 : ms.reduce((s, m) => s + (own ? nlen : mlen)(m), 0) / 1000; // 銅線總長（m），每條含 20 mm 裁切餘量
 // 位置名稱：分離式用內側（拇指側）與外側，一體式用左右
 const SIDE = { right: '右側', left: '左側', top: '上方', bottom: '下方' }, sideName = (v, h = cur()) => !isSplit() || v === 'top' || v === 'bottom' ? SIDE[v] : (v === 'right') === (h === 0) ? '內側（拇指側）' : '外側';
 const usbName = (v, h = cur()) => ({ up: '上', down: '下' })[v] || (isSplit() ? ((v === 'right') === (h === 0) ? '內側' : '外側') : v === 'right' ? '右' : '左');
 const label = () => isSplit() ? ['左半', '右半'][cur()] : '';
-const order = () => ordered(M);
+const wires = m => [...m.nets, ...(m.lw || [])], order = () => [...ordered(M), ...(M.lw || []).map((n, i) => M.nets.length + i)]; // 接口的三條線排在最後，只能看，不能拖
 
 // 二極體：玻璃管本體 4 mm，黑色帶是陰極。glass：只畫從正面窗口看得到的玻璃
 function diodeSvg(d, m, c, f, glass) {
@@ -125,15 +139,22 @@ function wireSvg(m, back, only, c) {
     s += `<circle cx="${r3(x)}" cy="${r3(p.y)}" r=".75" fill="${p.use ? c.use : 'none'}" stroke="${p.use ? c.use : c.mut}" stroke-width=".25"/><text ${lie ? `transform="translate(${r3(x + .7)} ${r3(p.y + iy * 1.5)}) rotate(-90)"` : `x="${r3(x + ix * 1.5)}" y="${r3(p.y + .7)}"`} font-size="1.9" text-anchor="${start ? 'start' : 'end'}" fill="${p.use ? c.use : c.mut}">${t}</text>`;
   }
   s += '</g>';
-  const on = n => only == null || m.nets[only].id === n.id, rowOn = k => only == null || m.nets[only].keys.some(q => q.id === k.id);
+  const one = only == null ? null : wires(m)[only], on = n => !one || one.id === n.id, rowOn = k => !one || one.keys.some(q => q.id === k.id);
   const body = d => diodeSvg(d, m, c, f);
-  const dOn = d => only == null || m.nets[only].id === d.id || (m.nets[only].kind === (m.vert ? 'col' : 'row') && rowOn(d.key)) || (!m.bank && rowOn(d.key));
+  const dOn = d => !one || one.id === d.id || (one.kind === (m.vert ? 'col' : 'row') && rowOn(d.key)) || (!m.bank && rowOn(d.key));
   for (const d of m.diodes) s += `<g opacity="${dOn(d) ? 1 : .2}">${body(d)}</g>`;
   for (const kind of m.vert ? ['key', 'col', 'row', 'enc'] : ['key', 'row', 'col', 'enc']) for (const n of m.nets) if (n.kind === kind) s += (n.hi && on(n) ? `<polyline points="${P(n.pts)}" fill="none" stroke="${c.plate}" stroke-width="${m.d + .5}" stroke-linejoin="round"/>` : '') + `<polyline points="${P(n.pts)}" fill="none" stroke="${c[kind]}" stroke-width="${only != null && on(n) ? m.d + .5 : m.d}" stroke-linejoin="round" stroke-linecap="round" opacity="${on(n) ? 1 : .3}"/>`;
-  for (const j of m.joints) { const act = only == null || j.net === m.nets[only].id; s += `<circle cx="${r3(f(j.x))}" cy="${r3(j.y)}" r="${act && only != null ? 1.7 : 1.25}" fill="${j.net[0] === 'D' && !m.bank ? c.ink : c.tin}" stroke="${j.net[0] === 'E' ? c.enc : j.net[0] === 'C' ? c.col : j.net[0] === 'R' ? c.row : m.bank ? c.key : c.ink}" stroke-width=".4" opacity="${act ? 1 : .15}"/>`; }
+  for (const j of m.joints) { const act = !one || j.net === one.id; s += `<circle cx="${r3(f(j.x))}" cy="${r3(j.y)}" r="${act && only != null ? 1.7 : 1.25}" fill="${j.net[0] === 'D' && !m.bank ? c.ink : c.tin}" stroke="${j.net[0] === 'E' ? c.enc : j.net[0] === 'C' ? c.col : j.net[0] === 'R' ? c.row : m.bank ? c.key : c.ink}" stroke-width=".4" opacity="${act ? 1 : .15}"/>`; }
+  if (m.lw && m.lw.length) s += linkSvg(m, f, P, one, c);
   for (const j of m.joints) if (j.t && j.t !== 'SW') s += `<text x="${r3(f(j.x))}" y="${r3(j.y + (j.y < j.key.Y ? 3.4 : -1.9))}" font-size="2" text-anchor="middle" fill="${c.enc}" stroke="${c.cap}" stroke-width=".6" paint-order="stroke">${j.t === 'G' ? '地' : j.t}</text>`;
   for (const k of [...m.keys, ...m.encs]) s += `<text x="${r3(f(k.X - 0.6))}" y="${r3(k.Y + 0.9)}" font-size="${fitf(k.l || '', 13, 2.5)}" text-anchor="middle" fill="${c.ink}" stroke="${c.cap}" stroke-width=".7" paint-order="stroke">${esc(k.l || '')}</text>`;
   return s;
+}
+// 接口的插座和三條銅線（最外面一層，跨在其他線上面，所以畫一圈底色）
+function linkSvg(m, f, P, one, c) {
+  const K = m.cas.link, L = LINKS[m.cas.kind], w = wallAt(K), X = p => [m.cas.flip ? m.W - p[0] : p[0], p[1]], box = (...a) => P(w.box(...a).map(X)); let s = `<polygon points="${box(-L.hw, L.hw, .15, 2.65)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.w, L.w, -CS.wall, .15)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.body, L.body, -CS.wall, L.cup)}" fill="${c.cap}" stroke="${c.ink}" stroke-width=".35"/>`;
+  const on = n => !one || one.id === n.id; for (const n of m.lw) s += `<g opacity="${on(n) ? 1 : .3}"><polyline points="${P(n.pts)}" fill="none" stroke="${c.plate}" stroke-width="${m.d + .5}" stroke-linejoin="round"/><polyline points="${P(n.pts)}" fill="none" stroke="${c.link}" stroke-width="${one && on(n) ? m.d + .5 : m.d}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${r3(f(n.pts[n.pts.length - 1][0]))}" cy="${r3(n.pts[n.pts.length - 1][1])}" r="${one && on(n) ? 1.7 : 1.25}" fill="${c.tin}" stroke="${c.link}" stroke-width=".4"/></g>`;
+  const q = X(w.loc(0, L.cup - 5)); return s + `<text x="${r3(f(q[0]))}" y="${r3(q[1] + .8)}" font-size="2.2" text-anchor="middle" fill="${c.ink}">${m.cas.kind === 'gx' ? 'GX12' : 'M8'}</text>`;
 }
 function plateSvg(m, c) {
   return m.cut.map((q, i) => q.t === 'circle' ? `<circle cx="${r3(q.x)}" cy="${r3(q.y)}" r="${r3(q.r)}" fill="${c.hole}" stroke="${c.ink}" stroke-width="${c.sw}"/>` : q.t === 'poly' ? edgeSvg(m, `fill="${c.plate}" stroke="${c.ink}" stroke-width="${c.sw}"`) : `<rect x="${r3(q.x)}" y="${r3(q.y)}" width="${r3(q.w)}" height="${r3(q.h)}" rx="${q.r}" fill="${i ? c.hole : c.plate}" stroke="${c.ink}" stroke-width="${c.sw}"/>`).join('');
@@ -151,11 +172,11 @@ function printSvg(m, c) {
 const printing = () => S.set.make === 'print', half = i => isSplit() ? ['左半', '右半'][i] : '定位板';
 // 列印前就能看出來的問題
 const printWarn = () => { const w = MS.map((m, i) => { if (m.errors.length) return []; const p = shapeOf(m), b = +S.set.bed, o = []; if (!fitsBed(m.W, m.H, b)) o.push(`${m.W.toFixed(0)} × ${m.H.toFixed(0)} mm 放不進 ${b} × ${b} mm 的平台（斜放也不行）。把主控或二極體排移近按鍵，或在「其他設定」換大一點的平台。`); if (p.usb && p.usb.hit) o.push(`USB 插頭前方有${p.usb.hit === 'key' ? '按鍵' : '走線'}，線插不進去。點「主控」按「轉 90°」，或把主控移到板邊。`); if (m.cas) { const [cw, ch] = caseBox(m.cas); if (!fitsBed(cw, ch, b)) o.push(`底殼 ${cw.toFixed(0)} × ${ch.toFixed(0)} mm 放不進 ${b} × ${b} mm 的平台。`); o.push(...m.cas.notes); if (m.cas.out > 12) o.push('有按鍵落在四支腳的範圍外，用力按會翹起來。'); } return o; }); return w.length > 1 && w[0].join() === w[1].join() ? w[0].map(t => '左右兩塊：' + t) : w.flatMap((o, i) => o.map(t => (w.length > 1 ? half(i) + '：' : '') + t)); };
-const V = { plate: 'var(--plate)', cap: 'var(--cap)', line: 'var(--line)', ink: 'var(--ink)', mut: 'var(--mut)', row: 'var(--row)', col: 'var(--col)', hole: 'var(--bg)', use: 'var(--bad)', tin: 'var(--cap)', key: 'var(--key)', enc: 'var(--enc)', dio: 'var(--dio)', sw: .4 };
-const F = { plate: '#fff', cap: '#fff', line: '#999', ink: '#111', mut: '#777', row: '#b34d12', col: '#1257a6', hole: 'none', use: '#b00020', tin: '#fff', key: '#7a5a10', enc: '#8a2b7a', dio: '#e08a2e', sw: .1 };
-const skin = c => S.set.look === 'cu' ? { ...c, col: c.row, key: c.row, enc: c.row } : c;
+const V = { plate: 'var(--plate)', cap: 'var(--cap)', line: 'var(--line)', ink: 'var(--ink)', mut: 'var(--mut)', row: 'var(--row)', col: 'var(--col)', hole: 'var(--bg)', use: 'var(--bad)', tin: 'var(--cap)', key: 'var(--key)', enc: 'var(--enc)', link: 'var(--link)', dio: 'var(--dio)', sw: .4 };
+const F = { plate: '#fff', cap: '#fff', line: '#999', ink: '#111', mut: '#777', row: '#b34d12', col: '#1257a6', hole: 'none', use: '#b00020', tin: '#fff', key: '#7a5a10', enc: '#8a2b7a', link: '#0b6b3a', dio: '#e08a2e', sw: .1 };
+const skin = c => S.set.look === 'cu' ? { ...c, col: c.row, key: c.row, enc: c.row, link: c.row } : c;
 const file = (w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${r3(w)}mm" height="${r3(h)}mm" viewBox="0 0 ${r3(w)} ${r3(h)}" font-family="sans-serif">${body}</svg>`;
-const outWire = () => file(M.W, M.H + 12, wireSvg(M, S.set.view === 'back', null, skin(F)) + `<path d="M5 ${r3(M.H + 4)}v4m0-2h50m0-2v4" stroke="#111" stroke-width=".3" fill="none"/><text x="58" y="${r3(M.H + 7)}" font-size="3.2">這段量起來必須是 50 mm，否則列印比例錯誤。${S.set.view === 'back' ? '背面視角' : '正面視角'}　${label()}</text><text x="58" y="${r3(M.H + 11)}" font-size="3.2">紅叉是三腳軸的第三支腳，剪到和軸體底部齊平，不是剪線。</text>`);
+const outWire = () => { const e = M.lw && M.lw.length ? 4 : 0; return file(M.W + 2 * e, M.H + 12 + 2 * e, `<g transform="translate(${e} ${e})">` + wireSvg(M, S.set.view === 'back', null, skin(F)) + `<path d="M5 ${r3(M.H + 4)}v4m0-2h50m0-2v4" stroke="#111" stroke-width=".3" fill="none"/><text x="58" y="${r3(M.H + 7)}" font-size="3.2">這段量起來必須是 50 mm，否則列印比例錯誤。${S.set.view === 'back' ? '背面視角' : '正面視角'}　${label()}</text><text x="58" y="${r3(M.H + 11)}" font-size="3.2">紅叉是三腳軸的第三支腳，剪到和軸體底部齊平，不是剪線。</text></g>`); };
 
 // 排列頁裡的定位板：外框、尺寸線、主控、二極體、螺絲孔。單位是 u
 function plan(p, i) {
@@ -187,7 +208,7 @@ function fitView(key, t) {
 }
 // 定位板頁與走線頁的視野，以按鍵區左上角為原點記錄
 function zoomBox() {
-  if (drag?.part) return; const X = dispX(M), Y = M.block.y, key = `${S.tab}|${cur()}|${mirror()}`, b = fitView(key, [-2 - X, -2 - Y, M.W + 4, M.H + 4]), k = S.tab === 3 ? Z.k : 1;
+  if (drag?.part) return; const edge = S.tab === 3 && M.lw && M.lw.length ? 5 : 2, X = dispX(M), Y = M.block.y, key = `${S.tab}|${cur()}|${mirror()}`, b = fitView(key, [-edge - X, -edge - Y, M.W + 2 * edge, M.H + 2 * edge]), k = S.tab === 3 ? Z.k : 1;
   if (Z.ref?.key === key) { Z.x += X - Z.ref.X; Z.y += Y - Z.ref.Y; } Z.ref = { key, X, Y };
   const w = b[2] / k, h = b[3] / k, x = b[0] + X, y = b[1] + Y, cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   if (k <= 1) { Z.x = x + b[2] / 2; Z.y = y + b[3] / 2; }
@@ -222,11 +243,11 @@ const saveWire = (n, ns, r, was) => { undo.push(was || snap()); if (undo.length 
 const segAt = (ns, x, y) => { let bi = 1, bd = Infinity; for (let i = 1; i < ns.length; i++) { const d = ptSeg([x, y], [ns[i - 1].x, ns[i - 1].y], [ns[i].x, ns[i].y]); if (d < bd) { bd = d; bi = i; } } return [bi, bd]; };
 // 點一下：點到已選的線就加轉折點，點到別條線就改選那條
 function pick(x, y) {
-  const tol = Math.max(1, 10 / pxmm()), dist = n => n.pts.reduce((m, q, i) => i ? Math.min(m, ptSeg([x, y], n.pts[i - 1], q)) : m, Infinity), sel = S.net >= 0 && M.nets[S.net];
-  const best = M.nets.map((n, i) => [dist(n) - (n.hi ? .1 : 0) - (n === sel ? .3 : 0), i]).sort((a, b) => a[0] - b[0])[0];
+  const tol = Math.max(1, 10 / pxmm()), dist = n => n.pts.reduce((m, q, i) => i ? Math.min(m, ptSeg([x, y], n.pts[i - 1], q)) : m, Infinity), all = wires(M), sel = S.net >= 0 && all[S.net];
+  const best = all.map((n, i) => [dist(n) - (n.hi ? .1 : n.kind === 'link' ? .2 : 0) - (n === sel ? .3 : 0), i]).sort((a, b) => a[0] - b[0])[0];
   if (!best || best[0] > tol) { if (nsel >= 0) { nsel = -1; draw(); } return false; }
   S.op = 'wire'; if (best[1] !== S.net) { S.net = best[1]; nsel = -1; draw(); keep(); return true; }
-  const ns = nodes(M, sel), [i] = segAt(ns, x, y), a = ns[i - 1], b = ns[i], L = (b.x - a.x) ** 2 + (b.y - a.y) ** 2, t = L ? ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / L : 0;
+  if (sel.kind === 'link') return true; const ns = nodes(M, sel), [i] = segAt(ns, x, y), a = ns[i - 1], b = ns[i], L = (b.x - a.x) ** 2 + (b.y - a.y) ** 2, t = L ? ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / L : 0;
   if (L * t * t < 1 || L * (1 - t) * (1 - t) < 1) { draw(); return true; }
   ns.splice(i, 0, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); nsel = i; saveWire(sel, ns, sel.r); return true;
 }
@@ -295,7 +316,7 @@ function draw() {
   for (const k in S.set) if (document.activeElement !== $(k)) $(k).value = S.set[k];
   const mc = S.mcu[cur()], top = lieOf(mc), type = (i, v) => { if (document.activeElement !== $(i)) $(i).value = v; }; $('hl').hidden = !isSplit() || S.tab === 1 || S.tab === 4; for (const i of ['side', 'bs']) for (const q of $(i).options) if (SIDE[q.value]) q.textContent = sideName(q.value); for (const q of $('usb').options) q.textContent = '朝' + usbName(q.value); $('side').value = mc.side; $('usb').value = mc.usb;
   $('syml').hidden = !isSplit() || S.tab !== 1; $('symn').hidden = !isSplit() || (!note2 && !/還不能/.test(symText())); $('mcut').textContent = (isSplit() ? half(cur()) : '') + '主控'; $('bankt').textContent = (isSplit() ? half(cur()) : '') + '二極體'; $('boardl').hidden = $('board').options.length < 2; if (isSplit()) $('symn').textContent = symText();
-  $('mgxl').textContent = top ? '左右（mm，0 置中）' : '離按鍵（mm）'; $('mgyl').textContent = top ? '離按鍵（mm）' : '上下（mm）'; ['t', 'c', 'b'].forEach((v, i) => { $('mal').options[i + 2].textContent = (top ? ['齊按鍵左緣', '左右置中', '齊按鍵右緣'] : ['齊按鍵上緣', '上下置中', '齊按鍵下緣'])[i]; });
+  $('midb').hidden = isSplit(); $('midb').disabled = mc.side === 'top' && !!M && !M.errors.length && Math.abs(M.mcu.gx) < .02; $('mgxl').textContent = top ? '左右（mm，0 置中）' : '離按鍵（mm）'; $('mgyl').textContent = top ? '離按鍵（mm）' : '上下（mm）'; ['t', 'c', 'b'].forEach((v, i) => { $('mal').options[i + 2].textContent = (top ? ['齊按鍵左緣', '左右置中', '齊按鍵右緣'] : ['齊按鍵上緣', '上下置中', '齊按鍵下緣'])[i]; });
   if (M && !M.errors.length) { type('mgx', r3(M.mcu.gx)); type('mgy', r3(M.mcu.gy)); $('mal').value = mc.gx == null && mc.gy == null ? '0' : Object.entries(aligns(M)).find(([, v]) => Math.abs(v - (top ? M.mcu.gx : M.mcu.gy)) < .02)?.[0] || ''; }
   $('bankbar').hidden = S.set.dio !== 'bank'; $('bs').value = mc.bs || 'auto'; if (M?.box) { type('bgx', r3(M.box.gx)); type('by', r3(M.box.by)); } $('bgxl').textContent = '離按鍵（mm）'; $('byl').textContent = M?.vert ? '左右（mm，0 置中）' : '上下（mm）'; $('b0').disabled = !((mc.bs && mc.bs !== 'auto') || mc.bx || mc.by || mc.bgx != null); showBest();
   caseInfo(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
@@ -313,11 +334,11 @@ function draw() {
       S.vb = fitView(`1|${shown}|${isSplit()}`, [a, b, Math.max(8, ...S.keys.map(k => at(k) + k.w), ...ps.map(p => p.r)) + g - a, Math.max(3, ...S.keys.map(k => k.y + 1), ...ps.map(p => p.b)) + g - b]).map(r3);
     }
     const [a, b, w, h] = S.vb; st.setAttribute('viewBox', S.vb.join(' '));
-    let s = ''; for (let i = Math.ceil(a); i <= a + w; i++) s += `<path d="M${i} ${b}v${h}" stroke="var(--line)" stroke-width=".01"/>`;
+    const weak = firmBad(); let s = ''; for (let i = Math.ceil(a); i <= a + w; i++) s += `<path d="M${i} ${b}v${h}" stroke="var(--line)" stroke-width=".01"/>`;
     for (let i = Math.ceil(b); i <= b + h; i++) s += `<path d="M${a} ${i}h${w}" stroke="var(--line)" stroke-width=".01"/>`;
     if (shown) s += PL.map((p, i) => p ? plan(p, i) : '').join('');
-    s += S.keys.filter(isEnc).map(k => { const on = k.id === S.sel, r = knobR(k) / U; return `<g class="key" data-k="${k.id}"><circle cx="${r3(at(k) + .5)}" cy="${k.y + .5}" r="${r3(r)}" fill="${on ? 'var(--sel)' : isSplit() && k.h ? 'var(--h1)' : shown ? 'var(--cap)' : 'var(--plate)'}" stroke="${bad.has(k.id) ? 'var(--bad)' : 'var(--enc)'}" stroke-width="${bad.has(k.id) || on ? .06 : .035}"/><path d="M${r3(at(k) + .5)} ${r3(k.y + .5 - r + .05)}v.14" stroke="var(--enc)" stroke-width=".05"/>${face(k)}</g>`; }).join('');
-    s += S.keys.filter(k => !isEnc(k)).map(k => `<g class="key" data-k="${k.id}"><rect x="${r3(at(k) + .03)}" y="${k.y + .03}" width="${k.w - .06}" height=".94" rx=".14" fill="${k.id === S.sel ? 'var(--sel)' : isSplit() && k.h ? 'var(--h1)' : shown ? 'var(--cap)' : 'var(--plate)'}" stroke="${bad.has(k.id) ? 'var(--bad)' : k.id === S.sel ? 'var(--row)' : 'var(--mut)'}" stroke-width="${bad.has(k.id) || k.id === S.sel ? .05 : .02}"${codeOf(k) === NO ? ' stroke-dasharray=".08 .05"' : ''}/>${face(k)}</g>`).join('');
+    s += S.keys.filter(isEnc).map(k => { const on = k.id === S.sel, r = knobR(k) / U; return `<g class="key" data-k="${k.id}"><circle cx="${r3(at(k) + .5)}" cy="${k.y + .5}" r="${r3(r)}" fill="${on ? 'var(--sel)' : isSplit() && k.h ? 'var(--h1)' : shown ? 'var(--cap)' : 'var(--plate)'}" stroke="${bad.has(k.id) ? 'var(--bad)' : weak.has(k.id) ? 'var(--dio)' : 'var(--enc)'}" stroke-width="${bad.has(k.id) || weak.has(k.id) || on ? .06 : .035}"/><path d="M${r3(at(k) + .5)} ${r3(k.y + .5 - r + .05)}v.14" stroke="var(--enc)" stroke-width=".05"/>${face(k)}</g>`; }).join('');
+    s += S.keys.filter(k => !isEnc(k)).map(k => `<g class="key" data-k="${k.id}"><rect x="${r3(at(k) + .03)}" y="${k.y + .03}" width="${k.w - .06}" height=".94" rx=".14" fill="${k.id === S.sel ? 'var(--sel)' : isSplit() && k.h ? 'var(--h1)' : shown ? 'var(--cap)' : 'var(--plate)'}" stroke="${bad.has(k.id) ? 'var(--bad)' : k.id === S.sel ? 'var(--row)' : weak.has(k.id) ? 'var(--dio)' : 'var(--mut)'}" stroke-width="${bad.has(k.id) || k.id === S.sel ? .05 : weak.has(k.id) ? .07 : .02}"${codeOf(k) === NO ? ' stroke-dasharray=".08 .05"' : ''}/>${face(k)}</g>`).join('');
     st.innerHTML = s; guides();
     const k = S.keys.find(q => q.id === S.sel), mx = Math.min(...S.keys.map(q => q.x)), my = Math.min(...S.keys.map(q => q.y));
     for (const i of ['kx', 'ky', 'kw', 'del']) $(i).disabled = !k; $('half').hidden = !isSplit(); $('half').disabled = !k || sym() === 2;
@@ -331,7 +352,7 @@ function draw() {
     if (!ov.length) {
       const er = MS.map((m, i) => m.errors.length ? `${isSplit() ? ['左半', '右半'][i] : ''}定位板算不出來：${m.errors.join(' ')}` : '').filter(Boolean);
       if (er.length) { msg.className = 'bad'; msg.textContent = er.join(' '); }
-      else msg.textContent += `銅線共 ${copper(MS).toFixed(1)} m。` + (shown ? '' : '定位板 ' + MS.map((m, i) => `${isSplit() ? ['左半', '右半'][i] + ' ' : ''}${m.W.toFixed(1)} × ${m.H.toFixed(1)} mm`).join('，') + '。') + advice();
+      else msg.textContent += `銅線共 ${copper(MS).toFixed(1)} m。` + (shown ? '' : '定位板 ' + MS.map((m, i) => `${isSplit() ? ['左半', '右半'][i] + ' ' : ''}${m.W.toFixed(1)} × ${m.H.toFixed(1)} mm`).join('，') + '。') + advice() + firmText(true);
     } else msg.textContent += '移開之前，定位板無法計算。';
     $('snapnote').textContent = '挪動單位建議用 0.25u。標準鍵帽寬度（1.25u、1.75u、2.25u 等）都是 0.25u 的倍數，可以緊密排列。0.1u 對不齊這些寬度，會留下 0.05u（0.95 mm）的縫，只適合全部用 1u、1.5u 或 2u 的配列。';
     return;
@@ -341,40 +362,41 @@ function draw() {
   if (S.tab === 2) {
     
     st.innerHTML = (printing() ? printSvg : plateSvg)(M, V) + M.encs.map(k => `<circle cx="${r3(k.X)}" cy="${r3(k.Y)}" r="${r3(knobR(k))}" fill="none" stroke="var(--enc)" stroke-width=".4" stroke-dasharray="1.5 1"/>`).join('');
-    st.innerHTML += M.keys.map(k => `<rect x="${r3(k.X - k.w * U / 2 + .5)}" y="${r3(k.Y - U / 2 + .5)}" width="${r3(k.w * U - 1)}" height="${r3(U - 1)}" rx="2" fill="none" stroke="var(--mut)" stroke-width=".3" stroke-dasharray="1.2 1"/>`).join('') + [...M.keys, ...M.encs].map(k => `<text x="${r3(k.X)}" y="${r3(k.Y + 1.2)}" font-size="3.4" text-anchor="middle" fill="var(--mut)">${esc(k.l || '')}</text>`).join('');
+    const weak = firmBad(); st.innerHTML += M.keys.map(k => `<rect x="${r3(k.X - k.w * U / 2 + .5)}" y="${r3(k.Y - U / 2 + .5)}" width="${r3(k.w * U - 1)}" height="${r3(U - 1)}" rx="2" fill="none" stroke="var(--${weak.has(k.id) ? 'dio' : 'mut'})" stroke-width="${weak.has(k.id) ? 1.2 : .3}"${weak.has(k.id) ? '' : ' stroke-dasharray="1.2 1"'}/>`).join('') + [...M.keys, ...M.encs].map(k => `<text x="${r3(k.X)}" y="${r3(k.Y + 1.2)}" font-size="3.4" text-anchor="middle" fill="var(--mut)">${esc(k.l || '')}</text>`).join('');
     const sb = M.keys.filter(k => k.w >= 2).length;
     msg.textContent = `${label() || '定位板'} ${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm${printing() ? `，鏤空 ${(shapeOf(M).open * 100).toFixed(0)}%` : ''}。${isSplit() ? '左右' : ''}銅線共 ${copper(MS).toFixed(1)} m。主控${M.box ? '和二極體排' : ''}可以直接拖曳。`;
     const u = M.mcu; st.innerHTML += `<rect data-mcu="1" style="cursor:move" x="${r3(u.x)}" y="${r3(u.y)}" width="${u.w}" height="${u.h}" rx="1" fill="var(--sel)" fill-opacity=".5" stroke="var(--row)" stroke-width=".5" stroke-dasharray="2 1"/><text x="${r3(u.x + u.w / 2)}" y="${r3(u.y + u.h / 2)}" font-size="3.4" text-anchor="middle" fill="var(--ink)">主控</text>` + bankHit(false); hold(); guides();
-    if (printing()) { const w = printWarn(); if (w.length) { msg.className = 'bad'; msg.textContent = w.join(' '); } }
-    $('dim').innerHTML = [['外框', `${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm`], ['軸孔', `${M.keys.length} 個，${printing() ? (+S.set.hw).toFixed(1) + ' × ' + (+S.set.hw).toFixed(1) : '14 × 14'} mm`], ...(printing() ? [['厚度', `板 ${THICK} mm，軸孔四周 ${LIP} mm`], ['支撐柱', `${shapeOf(M).posts.length} 根，柱底離正面 ${TALL} mm`], ...(clipped() ? [['二極體窗口', `寬 ${2 * DI.slot} mm，玻璃低於板面 1.7 mm，夾槽寬 ${(+S.set.dw).toFixed(1)} mm`]] : []), ['鏤空', `${(shapeOf(M).open * 100).toFixed(0)}%（不含軸孔）`], ...(M.cas ? [['底殼', `高 ${M.cas.D.toFixed(1)} mm（不含腳），${caseBox(M.cas).map(v => v.toFixed(0)).join(' × ')} mm`]] : []), S.set.holes === 'bone' ? ['骨架', `外框寬 ${RIM} mm，洞和洞之間最窄 ${PM.strut} mm`] : ['肋條', `外框寬 ${RIM} mm，肋條寬 ${RIB} mm`], ['用料', `實心 ${shapeOf(M).cm3.toFixed(0)} cm³`]] : []), ...(M.encs.length ? [['旋鈕孔', `${M.encs.length} 個，直徑 ${printing() ? (7.4 + +S.set.hw - 14).toFixed(1) : 7.2} mm`]] : []), ...(sb ? [['2u 以上的鍵', `${sb} 顆，沒有衛星軸，只靠一顆軸`]] : []), ['螺絲孔', '直徑 2.2 mm'], ['1u 間距', '19.05 mm']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('');
+    if (printing()) { const w = [...printWarn(), firmText(true)].filter(Boolean); if (w.length) { msg.className = 'bad'; msg.textContent = w.join(' '); } }
+    $('dim').innerHTML = [['外框', `${M.W.toFixed(1)} × ${M.H.toFixed(1)} mm`], ['軸孔', `${M.keys.length} 個，${printing() ? (+S.set.hw).toFixed(1) + ' × ' + (+S.set.hw).toFixed(1) : '14 × 14'} mm`], ...(printing() ? [['厚度', `板 ${THICK} mm，軸孔四周 ${LIP} mm`], ['支撐柱', `${shapeOf(M).posts.length} 根，柱底離正面 ${TALL} mm`], ...(clipped() ? [['二極體窗口', `寬 ${2 * DI.slot} mm，玻璃低於板面 1.7 mm，夾槽寬 ${(+S.set.dw).toFixed(1)} mm`]] : []), ['鏤空', `${(shapeOf(M).open * 100).toFixed(0)}%（不含軸孔）`], ...(M.cas ? [['穩固度', M.cas.firm ? `最軟的鍵按 3 公斤下沉 ${M.cas.firm.mm.toFixed(1)} mm（${M.cas.firm.soft.length ? '偏軟' : '足夠'}，上限 ${MAT.ok} mm）` : '計算中'], ['底殼', `高 ${M.cas.D.toFixed(1)} mm（不含腳），底面厚 ${M.cas.th} mm、鏤空 ${M.cas.floor ? (M.cas.floor.open * 100).toFixed(0) : 48}%，${caseBox(M.cas).map(v => v.toFixed(0)).join(' × ')} mm`]] : []), S.set.holes === 'bone' ? ['骨架', `外框寬 ${RIM} mm，洞和洞之間最窄 ${PM.strut} mm`] : ['肋條', `外框寬 ${RIM} mm，肋條寬 ${RIB} mm`], ['用料', `實心 ${shapeOf(M).cm3.toFixed(0)} cm³`]] : []), ...(M.encs.length ? [['旋鈕孔', `${M.encs.length} 個，直徑 ${printing() ? (7.4 + +S.set.hw - 14).toFixed(1) : 7.2} mm`]] : []), ...(sb ? [['2u 以上的鍵', `${sb} 顆，沒有衛星軸，只靠一顆軸`]] : []), ['螺絲孔', '直徑 2.2 mm'], ['1u 間距', '19.05 mm']].map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('');
   } else {
     const only = S.net >= 0 ? S.net : null, far = !!M.vert; // 單鍵線接的是離板上緣較遠的那支軸腳
     st.innerHTML = wireSvg(M, S.set.view === 'back', only, { ...skin(V), win: printing() ? f => winSvg(shapeOf(M), V, f) + (S.set.view === 'back' ? postSvg(shapeOf(M), V, f, .3, '') : '') : null }) + bankHit(S.set.view === 'back');
-    const n = only != null && M.nets[only], wd = drag && drag.wire;
-    st.innerHTML += handles(n); hold(); guides(); $('wr').value = String(n ? n.r ?? M.round : M.round); $('wr').disabled = !n;
-    for (const e of document.querySelectorAll('.w1')) e.hidden = !n; $('wiret').textContent = n ? netName(n) : '走線'; $('allw').hidden = $('prev').hidden = !n;
-    $('wdel').disabled = !(n && nsel >= 0); $('wauto').disabled = !(n && S.wires[wkey(n)]); $('wall').hidden = !Object.keys(S.wires).some(q => q.startsWith(cur() + '|'));
+    const n = only != null && wires(M)[only], wd = drag && drag.wire, own = n && n.kind !== 'link', cutmm = q => Math.ceil((q.len + 20) / 10) * 10;
+    st.innerHTML += handles(own && n); hold(); guides(); $('wr').value = String(n ? n.r ?? M.round : M.round); $('wr').disabled = !own;
+    for (const e of document.querySelectorAll('.w1')) e.hidden = !own; $('wiret').textContent = n ? netName(n) : '走線'; $('allw').hidden = $('prev').hidden = !n;
+    $('wdel').disabled = !(own && nsel >= 0); $('wauto').disabled = !(own && S.wires[wkey(n)]); $('wall').hidden = !Object.keys(S.wires).some(q => q.startsWith(cur() + '|'));
     $('zo').hidden = $('zf').hidden = Z.k <= 1; $('zi').disabled = Z.k >= 8;
     if (wd) { if (FA.length) { msg.className = 'bad'; msg.textContent = `${netName(n)} ${FA[0].t}。`; } else msg.textContent = `${netName(n)} 這個走法可以。圖面長 ${n.len.toFixed(0)} mm。`; }
     else if (!CK) msg.textContent = '';
     else if (!CK.ok) { msg.className = 'bad'; msg.textContent = '走線不合格，不可照圖焊接：' + (CK.man.length ? CK.man.slice(0, 3).map(q => `${netName(M.nets.find(t => t.id === q.net))} ${q.t}`).join('；') + (CK.man.length > 3 ? `；另外還有 ${CK.man.length - 3} 處` : '') + '。拖開紅圈處，或按「恢復自動」。' : [CK.same && `同層線交叉 ${CK.same} 處`, CK.minJ < CK.need && `線到其他焊點最近 ${CK.minJ.toFixed(1)} mm（需 ${CK.need.toFixed(1)}）`, CK.gap < CK.needGap && `同層線中心距最近 ${CK.gap.toFixed(1)} mm（需 ${CK.needGap.toFixed(1)}）`, CK.minX < 2 && `交叉點離焊點最近 ${CK.minX.toFixed(1)} mm（需 2.0）`].filter(Boolean).join('、') + (M.encs.length ? '。把旋鈕移到最上排，或改用「二極體：集中成一排」。' : '。把錯開的鍵移近標準間距後再試。')); }
-    else if (n && n.kind === 'key') msg.textContent = `第 ${order().indexOf(only) + 1} / ${M.nets.length} 條：${label()} ${n.id}，從「${n.keys[0].l || '無標籤'}」${far ? '離板上緣較遠' : '靠板上緣'}的軸腳，拉到二極體無色帶端。圖面長 ${n.len.toFixed(0)} mm，裁 ${Math.ceil((n.len + 20) / 10) * 10} mm。`;
-    else if (n && n.kind === 'enc') msg.textContent = `第 ${order().indexOf(only) + 1} / ${M.nets.length} 條：${label()} ${netName(n)}，接 Pico 第 ${n.pin} 腳（${netTo(n)}）。圖面長 ${n.len.toFixed(0)} mm，裁 ${Math.ceil((n.len + 20) / 10) * 10} mm。${n.p === 'G' ? '焊三支腳的中間腳，再接到按壓開關的一支腳。' : ''}`;
-    else if (n) msg.textContent = `第 ${order().indexOf(only) + 1} / ${M.nets.length} 條：${label()} ${n.id} 接 Pico 第 ${n.pin} 腳（GP${n.gp}）。圖面長 ${n.len.toFixed(0)} mm，裁 ${Math.ceil((n.len + 20) / 10) * 10} mm。依序焊 ${n.keys.map(k => k.l || '無標籤').join('、')}。`;
-    else msg.textContent = `${label()}走線檢查合格，漆包線共約 ${(M.nets.reduce((s, q) => s + q.len + 20, 0) / 1000).toFixed(1)} m。紅叉是要剪掉的第三支腳，不是剪線。`;
-    $('chk').textContent = CK?.ok ? `${label()}檢查合格：${M.R} 列 × ${M.C} 欄${M.encs.length ? ` + ${M.encs.length} 顆旋鈕` : ''}，用 ${M.need} 支腳，可用 ${M.avail} 支。${M.bank ? `${M.diodes.length} 顆二極體集中成一排，每鍵各有一條單鍵線。` : ''}同層線零交叉；上下層交叉 ${CK.cross} 處，靠漆皮絕緣，離最近焊點 ${CK.minX.toFixed(1)} mm。漆包線共約 ${(M.nets.reduce((s, q) => s + q.len + 20, 0) / 1000).toFixed(1)} m。` : '';
+    else if (n && !own) msg.textContent = `第 ${order().indexOf(only) + 1} / ${order().length} 條：${label()} ${netName(n)}，接 Pico 第 ${n.pin} 腳，另一頭接${LINKS[M.cas.kind].name} 的 ${n.slot} 號腳。圖面長 ${n.len.toFixed(0)} mm，裁 ${cutmm(n)} mm。最後才焊，走在其他線的上面。走法自動算，不能拖。`;
+    else if (n && n.kind === 'key') msg.textContent = `第 ${order().indexOf(only) + 1} / ${order().length} 條：${label()} ${n.id}，從「${n.keys[0].l || '無標籤'}」${far ? '離板上緣較遠' : '靠板上緣'}的軸腳，拉到二極體無色帶端。圖面長 ${n.len.toFixed(0)} mm，裁 ${Math.ceil((n.len + 20) / 10) * 10} mm。`;
+    else if (n && n.kind === 'enc') msg.textContent = `第 ${order().indexOf(only) + 1} / ${order().length} 條：${label()} ${netName(n)}，接 Pico 第 ${n.pin} 腳（${netTo(n)}）。圖面長 ${n.len.toFixed(0)} mm，裁 ${Math.ceil((n.len + 20) / 10) * 10} mm。${n.p === 'G' ? '焊三支腳的中間腳，再接到按壓開關的一支腳。' : ''}`;
+    else if (n) msg.textContent = `第 ${order().indexOf(only) + 1} / ${order().length} 條：${label()} ${n.id} 接 Pico 第 ${n.pin} 腳（GP${n.gp}）。圖面長 ${n.len.toFixed(0)} mm，裁 ${Math.ceil((n.len + 20) / 10) * 10} mm。依序焊 ${n.keys.map(k => k.l || '無標籤').join('、')}。`;
+    else msg.textContent = `${label()}走線檢查合格，漆包線共約 ${(mlen(M) / 1000).toFixed(1)} m。紅叉是要剪掉的第三支腳，不是剪線。`;
+    $('chk').textContent = CK?.ok ? `${label()}檢查合格：${M.R} 列 × ${M.C} 欄${M.encs.length ? ` + ${M.encs.length} 顆旋鈕` : ''}，用 ${M.need} 支腳，可用 ${M.avail} 支。${M.bank ? `${M.diodes.length} 顆二極體集中成一排，每鍵各有一條單鍵線。` : ''}同層線零交叉；上下層交叉 ${CK.cross} 處，靠漆皮絕緣，離最近焊點 ${CK.minX.toFixed(1)} mm。漆包線共約 ${(mlen(M) / 1000).toFixed(1)} m。` : '';
     if (M.paused && !wd) msg.textContent += ` 有 ${M.paused} 條手動走線因為按鍵、主控或二極體移動而停用，目前用自動走法。移回原位會恢復。`;
     if (sym() && isSplit() && !wd && !n && CK?.ok && MS.length > 1 && !MS.some(m => m.errors.length) && !MS[1].mir) msg.textContent += ' 這個擺法的右半走線放不進鏡射位置，右半的軸體要和左半同方向裝。';
-    $('sdir').textContent = M.mir ? '右上角' : '左上角'; $('slogo').textContent = M.mir ? '上' : '左'; $('sdirh').textContent = isSplit() ? label() + '的' : ''; { const a = M.vert ? '欄線' : '列線', b = M.vert ? '列線' : '欄線'; for (const e of document.querySelectorAll('.chain')) e.textContent = a; for (const e of document.querySelectorAll('.cross')) e.textContent = b; $('kinds').innerHTML = `<span class="k">單鍵線</span>由軸腳接到二極體（只在集中排列時有），<span class="${M.vert ? 'c' : 'r'}">${a}</span>串起二極體色帶端，<span class="${M.vert ? 'r' : 'c'}">${b}</span>接另一支軸腳，<span class="e">旋鈕線</span>每顆旋鈕 4 條。點一列可單獨顯示。圖上打紅叉的是要剪掉的第三支腳。`; }
+    $('sdir').textContent = M.mir ? '右上角' : '左上角'; $('slogo').textContent = M.mir ? '上' : '左'; $('sdirh').textContent = isSplit() ? label() + '的' : ''; { const a = M.vert ? '欄線' : '列線', b = M.vert ? '列線' : '欄線'; for (const e of document.querySelectorAll('.chain')) e.textContent = a; for (const e of document.querySelectorAll('.cross')) e.textContent = b; $('kinds').innerHTML = `<span class="k">單鍵線</span>由軸腳接到二極體（只在集中排列時有），<span class="${M.vert ? 'c' : 'r'}">${a}</span>串起二極體色帶端，<span class="${M.vert ? 'r' : 'c'}">${b}</span>接另一支軸腳，<span class="e">旋鈕線</span>每顆旋鈕 4 條，<span class="l">接口線</span>每一半 3 條。點一列可單獨顯示。圖上打紅叉的是要剪掉的第三支腳。`; }
     $('sbank').hidden = !M.bank; $('skey').hidden = M.bank; $('slast').start = M.bank ? 8 : 7;
     $('link').hidden = !isSplit(); $('senc').hidden = !M.encs.length;
-    $('linkt').textContent = '用 3 條線，左右同腳號相接：第 39 腳 VSYS（供電）、第 38 腳 GND、第 1 腳 GP0（圖上標「連線」，傳資料）。' + (M.cas?.link ? `底殼接口是${M.cas.kind === 'gx' ? '' : ' '}${LINKS[M.cas.kind].name}：` + LINKW[M.cas.kind].map(([p, , q]) => `第 ${p} 腳接 ${q}`).join('，') + '。' + linkText(M.cas) : '') + '不要用第 36 腳 3V3 互接。同時只插一邊的 USB；插拔這條線之前，先拔 USB。';
+    $('linkt').textContent = '用 3 條線，左右同腳號相接：第 39 腳 VSYS（供電）、第 38 腳 GND、第 1 腳 GP0（圖上標「連線」，傳資料）。' + (M.cas?.link ? `底殼接口是${LINKS[M.cas.kind].name}：` + LINKW[M.cas.kind].map(([p, , q]) => `第 ${p} 腳接 ${q}`).join('，') + '。' + linkText(M.cas) : '') + '不要用第 36 腳 3V3 互接。同時只插一邊的 USB；插拔這條線之前，先拔 USB。';
     const two = combo(MS).map(k => `「${esc(lab(codeOf(k)) || '沒有鍵名的鍵')}」`), empty = S.keys.filter(k => !isEnc(k) && codeOf(k) === NO).length, cmd = f => `<code>make handwired/custom_kb:vial${f ? ' EXTRAFLAGS=-DINIT_EE_HANDS_' + f : ''}</code>`;
     $('flash').innerHTML = ['先把走線定案。鍵數、接腳、旋鈕有改，才要重新編譯；只改鍵位不用。', 'Windows 安裝 QMK MSYS，打開後執行 <code>git clone --depth 1 -b vial https://github.com/vial-kb/vial-qmk.git</code>，再執行 <code>cd vial-qmk && make git-submodule</code>。',
       '存韌體資料包，解壓縮到 vial-qmk 資料夾，讓裡面的 keyboards 資料夾合併進去。', isSplit() ? `先做左半：執行 ${cmd('LEFT')}，完成後按住左半 Pico 的 BOOTSEL 再插 USB，把 vial-qmk 資料夾裡的 handwired_custom_kb_vial.uf2 拖進跳出的磁碟。右半改執行 ${cmd('RIGHT')}，同樣做一次。兩個檔同名，做完一半再做另一半。` : `執行 ${cmd('')}，完成後按住 Pico 的 BOOTSEL 再插 USB，把 vial-qmk 資料夾裡的 handwired_custom_kb_vial.uf2 拖進跳出的磁碟。`,
       '用 Chrome 或 Edge 開 https://vial.rocks，選這把鍵盤，就能即時改鍵位和旋鈕。'].map(t => `<li>${t}</li>`).join('');
     $('flash2').textContent = `Vial 要求解鎖時，同時按住${two.join('和')}。重新燒錄後，在 Vial 改過的鍵位會回到這裡匯出時的設定。不用 Vial 的話，同一包放進 qmk_firmware，把指令裡的 vial 換成 default。` + (empty ? `目前有 ${empty} 顆鍵沒有功能，請回「1 排列」選鍵位。` : '');
-    $('nets').innerHTML = '<tr><th>線</th><th>Pico 腳號或鍵</th><th>接到</th><th>裁切</th><th>焊點</th></tr>' + order().map(i => { const q = M.nets[i]; return `<tr data-n="${i}" class="${i === only ? 'on' : ''}"><td class="${q.kind[0]}">${netName(q)}${q.ns ? '（手動）' : ''}</td><td>${q.kind === 'key' ? esc(q.keys[0].l || '無標籤') + ' 鍵' : q.pin}</td><td>${q.kind === 'key' ? '二極體' : netTo(q)}</td><td>${Math.ceil((q.len + 20) / 10) * 10} mm</td><td>${q.p === 'G' ? 2 : q.keys.length}</td></tr>`; }).join('');
+    $('nets').innerHTML = '<tr><th>線</th><th>Pico 腳號或鍵</th><th>接到</th><th>裁切</th><th>焊點</th></tr>' + order().map(i => { const q = wires(M)[i]; if (q.kind === 'link') return `<tr data-n="${i}" class="${i === only ? 'on' : ''}"><td class="l">${netName(q)}</td><td>${q.pin}</td><td>接口 ${q.slot} 號腳</td><td>${cutmm(q)} mm</td><td>2</td></tr>`; return `<tr data-n="${i}" class="${i === only ? 'on' : ''}"><td class="${q.kind[0]}">${netName(q)}${q.ns ? '（手動）' : ''}</td><td>${q.kind === 'key' ? esc(q.keys[0].l || '無標籤') + ' 鍵' : q.pin}</td><td>${q.kind === 'key' ? '二極體' : netTo(q)}</td><td>${Math.ceil((q.len + 20) / 10) * 10} mm</td><td>${q.p === 'G' ? 2 : q.keys.length}</td></tr>`; }).join('');
   }
 }
 // 3D 預覽：兩半一起畫。鍵位、擺法、手動走線有變才重建模型
@@ -383,17 +405,18 @@ function draw3(msg) {
   const er = ovl() || MS.flatMap((m, i) => m.errors.length ? [(isSplit() ? half(i) + '：' : '') + m.errors.join(' ')] : []).join(' '); $('symn').hidden = true; $('bare').setAttribute('aria-pressed', bare); $('c3').hidden = !!er; $('s7').disabled = !!er;
   if (er) { msg.className = 'bad'; msg.textContent = er; return; }
   const { capc, platec, cur: c, view, look, bed, snap: s, preset, plate, kerf, make, tilt, show3, ...set } = S.set;
-  const o3 = { canvas: $('c3'), hw: +S.set.hw, dw: +S.set.dw, cap: capc, plate: platec, bare, tilt: +tilt, only: show3, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set]) }, go = () => { try { View3D.show(MS, o3); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
+  const o3 = { canvas: $('c3'), hw: +S.set.hw, dw: +S.set.dw, cap: capc, plate: platec, bare, tilt: +tilt, only: show3, key: JSON.stringify([S.keys.map(k => [k.x, k.y, k.w, k.h, k.t, k.dia]), S.mcu, S.wires, set, (FIRMS.get(FK) || {}).level || 0]) }, go = () => { try { View3D.show(MS, o3); msg.textContent = '拖曳可以轉動。點過畫面後，滾輪可以縮放，按住 Shift 拖曳可以平移。'; }
   catch (e) { $('c3').hidden = true; $('s7').disabled = true; msg.className = 'bad'; msg.textContent = '這個瀏覽器開不了 3D 畫面（需要 WebGL）。請換用電腦版 Chrome 或 Edge。'; } };
   clearTimeout(t3d); if (View3D.has(o3.key)) go(); else { msg.textContent = '正在建立 3D 模型，需要幾秒。'; t3d = setTimeout(() => { if (S.tab === 4) go(); }, 40); }
 }
 // 底殼面板的說明
 function caseInfo() {
-  const c = M && !M.errors.length && M.cas, one = !isSplit(); $('casebar').hidden = S.set.bcase !== '1'; for (const e of document.querySelectorAll('.cs2')) e.hidden = one; for (const e of document.querySelectorAll('.csc')) e.hidden = one || S.set.lnk !== 'usbc'; if (S.op !== 'case') return;
+  const c = M && !M.errors.length && M.cas, one = !isSplit(); $('casebar').hidden = S.set.bcase !== '1'; for (const e of document.querySelectorAll('.cs2')) e.hidden = one; $('feetl').hidden = one || !(c && c.opts.length > 1); if (S.op !== 'case') return;
   if (S.set.bcase !== '1') { $('caset').textContent = '不產生底殼。定位板的支撐柱要立在平面上。'; return; } if (!c) { $('caset').textContent = ''; return; }
-  const deg = +S.set.tilt, lo = Math.max(...MS.filter(m => m.cas).map(m => minTilt(m.cas))), up = c.ears.length && deg >= lo, L = up ? MS.flatMap(m => legsOf(m.cas, deg)) : [], t = [`底殼高 ${c.D.toFixed(1)} mm（不含腳）。`];
-  if (c.link) t.push(c.kind === 'gx' ? '側壁開 12.2 mm 圓孔，裝 GX12-3 插座。' : '側壁開孔放得下一般 Type-C 插頭。這個孔只連左右兩半，不能插電腦或充電器。');
-  if (one) t.push('底下四個圓槽貼橡膠墊。'); else t.push(up ? `墊高 ${deg}°：用螺桿長 ${Math.max(...L.map(q => q.bolt))} mm 的 M6 調整腳 4 支，後腳伸出 ${L[0].p.toFixed(0)} mm，前腳 ${L[1].p.toFixed(0)} mm。角度可以隨時轉螺桿改，不用重印。` : deg && c.ears.length ? `這個尺寸裝上調整腳後最低 ${Math.ceil(lo)}°，現在以平放顯示。` : '平放：不裝調整腳，底下四個圓槽貼橡膠墊。'); $('caset').textContent = [...t, ...c.notes].join('');
+  const deg = +S.set.tilt, lo = Math.max(...MS.filter(m => m.cas).map(m => minTilt(m.cas))), up = c.ears.length && deg >= lo, L = up ? MS.flatMap(m => legsOf(m.cas, deg)) : [], t = [`底殼高 ${c.D.toFixed(1)} mm（不含腳）。`, firmText()];
+  const spot = c.opts.map(p => [...new Set(p.q.map(q => lugSide(q, c)))].join('＋')); $('feet').innerHTML = spot.map((t, i) => `<option value="${i}">${i ? '' : '最穩：'}${t}${spot.indexOf(t) < i ? `（${spot.slice(0, i + 1).filter(q => q === t).length}）` : ''}</option>`).join(''); $('feet').value = String(c.at || 0);
+  t.push(`底下 ${c.pads.length + c.flat.length} 個圓槽貼橡膠墊${one ? '' : '，不裝腳座就能平放'}。`);
+  if (!one && c.ears.length) t.push(up ? `墊高 ${deg}°：每一半在側壁鎖兩個腳座，裝螺桿長 ${Math.max(...L.map(q => q.bolt))} mm 的 M6 調整腳。後腳伸出 ${L[0].p.toFixed(0)} mm，前腳 ${L[1].p.toFixed(0)} mm。角度可以隨時轉螺桿改，不用重印。` : deg ? `這個尺寸裝上調整腳後最低 ${Math.ceil(lo)}°，現在以平放顯示。` : '現在以平放顯示。'); if (c.at) t.push('腳座換了位置，底殼要重新存檔；定位板不用。'); $('caset').textContent = [...t, ...c.notes].join('');
 }
 const ovl = () => overlaps(S.keys).length ? '有按鍵重疊，請先回「1 排列」移開。' : '';
 $('v3').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) View3D.view(b.dataset.v, isSplit()); });
@@ -428,11 +451,12 @@ function dragPart(d, e) {
   let best = null;
   const fitX = l => { for (const [v, g] of l) if (Math.abs(x - v) < tol) { tx = v; gd.x = [g]; return; } };
   if (d.part === 'mcu') {
-    fitY([[kt, kt], [(kt + kb - d.hh) / 2, (kt + kb) / 2], [kb - d.hh, kb]]); if (y + d.hh < kt + 2 || y > kb - 2) fitX([[0, 0], [(b.w - d.w) / 2, b.w / 2], [b.w - d.w, b.w]]);
-    const c = d.base, now = d.side || c.side, mid = tx + d.w / 2 - b.w / 2; tcx = tx + d.w / 2; tcy = ty + d.hh / 2;
+    fitY([[kt, kt], [(kt + kb - d.hh) / 2, (kt + kb) / 2], [kb - d.hh, kb]]); const sx = [[(b.w - d.w) / 2, b.w / 2], [0, 0], [b.w - d.w, b.w]].find(([v], i) => Math.abs(x - v) < tol * (i ? 1 : 1.6)); // 上方、下方：左右置中最好吸
+    const c = d.base, now = d.side || c.side, xl = sx ? sx[0] : tx, mid = xl + d.w / 2 - b.w / 2; tcy = ty + d.hh / 2;
     for (const [side, gx, gy, away] of [['right', tx - b.w, ty - kt, tx - b.w], ['left', -tx - d.w, ty - kt, -tx - d.w], ['top', mid, kt - ty - d.hh, kt - ty - d.hh], ['bottom', mid, ty - kb, ty - kb]].sort((a, b) => b[3] - a[3])) {
-      if (away < -45 && best) continue; const lie = lieOf({ side }), o = { ...c, side, gx: r3(lie ? gx : Math.max(0, gx)), gy: r3(lie ? Math.max(0, gy) : gy) }, v = run(o, 1); if (v === null) continue; const z = v - (side === now ? 1.5 : 0); if (!best || z < best.z) best = { z, v, o };
+      if (away < -45 && best) continue; const lie = lieOf({ side }); tcx = (lie ? xl : tx) + d.w / 2; const o = { ...c, side, gx: r3(lie ? gx : Math.max(0, gx)), gy: r3(lie ? Math.max(0, gy) : gy) }, v = run(o, 1); if (v === null) continue; const z = v - (side === now ? 1.5 : 0); if (!best || z < best.z) best = { z, v, o, lie };
     }
+    if (best) { if (best.lie) { tx = xl; if (sx) gd.x = [sx[1]]; } tcx = tx + d.w / 2; }
   } else { // 二極體排：看中心落在按鍵區的哪一邊，直排橫排自動換
     const c = d.base, turn = d.vert0 !== undefined && d.w > d.hh !== d.vert0, cx = turn ? x + d.dx : x + d.w / 2, cy = turn ? y + d.dy : y + d.hh / 2, now = d.bs || c.bs;
     const out = [['left', -cx], ['right', cx - b.w], ['top', kt - cy], ['bottom', cy - kb]].map(([s, v]) => [s, v + (s === now ? 4 : 0)]).sort((a, b) => b[1] - a[1]);
@@ -449,7 +473,7 @@ function dragPart(d, e) {
   const f = v => Math.abs(v).toFixed(1), bank = d.part === 'bank', up = lieOf({ side: bank ? best.o.bs : best.o.side }), yy = u.y - m.block.top, cx0 = u.x + u.w / 2 - m.block.x - m.block.w / 2;
   $('msg').className = ''; $('msg').textContent = `${isSplit() ? ['左半', '右半'][d.h] : ''}${d.part === 'mcu' ? '主控' : '二極體排'}：離按鍵 ${f(up && !bank ? u.gy : u.gx)} mm，` + (up ? (Math.abs(cx0) < .05 ? '左右置中' : `中心偏${cx0 > 0 ? '右' : '左'} ${f(cx0)} mm`) : Math.abs(yy) < .05 ? '和按鍵上緣齊' : `比按鍵上緣${yy > 0 ? '低' : '高'} ${f(yy)} mm`) + '。' + (d.miss ? '紅框處會壓到按鍵，或線轉不過去，已停在最近能放的位置。' : '') + `銅線共 ${copper(MS).toFixed(1)} m。` + (sym() ? '另一半同步鏡射。' : '');
 }
-const refresh = () => { calc(); draw(); keep(); if (note2) { $('symn').textContent = note2; note2 = ''; } if (note) { $('msg').className = 'bad'; $('msg').textContent = '放不下，已退回：' + note; note = ''; } };
+const refresh = () => { calc(); draw(); keep(); firmLater(); if (note2) { $('symn').textContent = note2; note2 = ''; } if (note) { $('msg').className = 'bad'; $('msg').textContent = '放不下，已退回：' + note; note = ''; } };
 
 const pt = e => { const m = $('stage').getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
 $('stage').addEventListener('pointerdown', e => {
@@ -491,7 +515,7 @@ $('stage').addEventListener('pointerup', end); $('stage').addEventListener('poin
 const change = fn => { push(); const h = one()?.h ?? 0; fn(); follow(one()?.h ?? h); S.set.preset = ''; refresh(); };
 addEventListener('keydown', e => {
   if (S.tab === 3 && M && !M.errors.length && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
-    const n = S.net >= 0 && M.nets[S.net], v = { ArrowLeft: [-.5, 0], ArrowRight: [.5, 0], ArrowUp: [0, -.5], ArrowDown: [0, .5] }[e.key];
+    const n = S.net >= 0 && S.net < M.nets.length && M.nets[S.net], v = { ArrowLeft: [-.5, 0], ArrowRight: [.5, 0], ArrowUp: [0, -.5], ArrowDown: [0, .5] }[e.key];
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $(e.shiftKey ? 'redo' : 'undo').click(); }
     else if (n && nsel >= 0 && v) { e.preventDefault(); const ns = nodes(M, n), q = ns[nsel]; if (q && !q.f) { q.x += mirror() ? -v[0] : v[0]; q.y += v[1]; saveWire(n, ns, n.r); } }
     else if (n && nsel >= 0 && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); $('wdel').click(); }
@@ -518,6 +542,7 @@ $('side').addEventListener('change', e => place(c => { const was = lieOf(c); c.s
 const spinTo = u => place(c => { const m = M.mcu, q = sideways(u) !== sideways(c.usb), lie = lieOf(c); if (q && (c.gx != null || c.gy != null)) { const w = m.w - m.h; pin(cur()); if (!lie) { c.gx = r3(Math.max(0, m.gx + w / 2)); c.gy = r3(m.gy - w / 2); } else c.gy = r3(Math.max(0, m.gy - w / 2)); } c.usb = u; });
 $('usb').addEventListener('change', e => { if (M && !M.errors.length) spinTo(e.target.value); else place(c => { c.usb = e.target.value; }); });
 $('spin').addEventListener('click', () => { const c = S.mcu[cur()], u = { up: 'right', right: 'down', down: 'left', left: 'up' }[c.usb]; if (M && !M.errors.length) spinTo(u); else place(q => { q.usb = u; }); });
+$('midb').addEventListener('click', () => place(c => { Object.assign(c, { side: 'top', pos: .5, gx: 0, gy: null }); if (c.usb === 'down') c.usb = 'up'; }));
 $('mal').addEventListener('change', e => { const v = e.target.value; if (v) place(c => { if (v === '0') { c.gx = c.gy = null; return; } const a = aligns(M)[v]; pin(cur()); c[lieOf(c) ? 'gx' : 'gy'] = a; }); else draw(); });
 for (const [i, a] of [['mgx', 'gx'], ['mgy', 'gy']]) $(i).addEventListener('change', e => { const v = num(e.target.value); if (v !== null && M && !M.errors.length) place(c => { pin(cur()); c[a] = Math.max(-200, Math.min(200, v)); if (a === (lieOf(c) ? 'gy' : 'gx')) c[a] = Math.max(0, c[a]); }); if (M && !M.errors.length) e.target.value = r3(M.mcu[a]); });
 $('bs').addEventListener('change', e => place(c => { Object.assign(c, { bs: e.target.value, bx: 0, by: null, bgx: null }); c[lieOf(c) ? 'gy' : 'gx'] = null; })); // 換位置時距離都重新取最近
@@ -539,25 +564,25 @@ function findBest() {
   const step = () => {
     if (BEST !== job) return; if (bestKey() !== key) { BEST = null; draw(); return; } const t = performance.now();
     while (performance.now() - t < 40) {
-      if (job.n < list.length) { const q = list[job.n++], ms = tryPos(q, true); if (ms && ms.every(m => usbFar(m) <= PLUG)) got.push({ q, len: copper(ms) }); continue; } // USB 插頭要搆得到板邊
+      if (job.n < list.length) { const q = list[job.n++], ms = tryPos(q, true); if (ms && ms.every(m => usbFar(m) <= PLUG)) got.push({ q, len: copper(ms, 1) }); continue; } // USB 插頭要搆得到板邊
       todo ??= [...new Set(got.map(z => group(z.q)))].map(g => got.filter(z => group(z.q) === g).sort((a, b) => a.len - b.len).slice(0, 14)); // 再由短到長逐一做完整檢查
       const l = todo.find(l => !l.done); if (!l) { job.rows = todo.map(l => l.ok).filter(Boolean).sort((a, b) => a.len - b.len); break; }
       const z = l.shift(); if (!z) { l.done = 1; continue; }
-      const ms = tryPos(z.q); if (ms && ms.every(m => check(m).ok && !usbRoom(m, m.mcu.usb)?.hit)) { l.ok = { q: z.q, len: copper(ms), w: ms[0].W, h: ms[0].H }; l.done = 1; }
+      const ms = tryPos(z.q); if (ms && ms.every(m => check(m).ok && !usbRoom(m, m.mcu.usb)?.hit)) { l.ok = { q: z.q, len: copper(ms, 1), w: ms[0].W, h: ms[0].H }; l.done = 1; }
     }
     showBest(); if (!job.rows) requestAnimationFrame(step);
   };
   showBest(); step();
 }
 function showBest() {
-  const b = BEST && BEST.key === bestKey() ? BEST : null, on = S.op === 'mcu' || S.op === 'bank', part = isSplit() && !sym() ? [M] : MS, now = M && !MS.some(m => m.errors.length) ? copper(part) : 0, c = S.mcu[cur()], bank = S.set.dio === 'bank'; if (!on) return;
-  $('find').disabled = !!b && !b.rows; $('find').textContent = b && !b.rows ? `計算中 ${Math.round(b.n / b.of * 100)}%` : '自動找最短'; $('nowl').textContent = now ? `${isSplit() ? (sym() ? '左右' : label()) : ''}銅線共 ${now.toFixed(1)} m` : '';
+  const b = BEST && BEST.key === bestKey() ? BEST : null, on = S.op === 'mcu' || S.op === 'bank', part = isSplit() && !sym() ? [M] : MS, now = M && !MS.some(m => m.errors.length) ? copper(part, 1) : 0, c = S.mcu[cur()], bank = S.set.dio === 'bank'; if (!on) return;
+  $('find').disabled = !!b && !b.rows; $('find').textContent = b && !b.rows ? `計算中 ${Math.round(b.n / b.of * 100)}%` : '自動找最短'; $('nowl').textContent = now ? `${isSplit() ? (sym() ? '左右' : label()) : ''}銅線共 ${now.toFixed(1)} m${part.some(m => m.lw && m.lw.length) ? '（不含接口線）' : ''}` : '';
   $('best').innerHTML = b && b.rows ? b.rows.map((r, i) => { const same = c.side === r.q.side && c.usb === r.q.usb && (!bank || c.bs === r.q.bs) && c.gx == null && c.gy == null && c.bgx == null && Math.abs(r.len - now) < .02; return `<button data-best="${i}" aria-pressed="${same}"><b>${r.len.toFixed(1)} m</b><span>${bank ? `二極體${sideName(r.q.bs).replace(/（.*/, '')}，` : ''}主控${sideName(r.q.side).replace(/（.*/, '')}，USB 朝${usbName(r.q.usb)}</span><small>${r.w.toFixed(0)} × ${r.h.toFixed(0)} mm</small></button>`; }).join('') : '';
 }
 $('find').addEventListener('click', findBest);
 $('best').addEventListener('click', e => { const b = e.target.closest('[data-best]'); if (b) place(c => Object.assign(c, asMcu(BEST.rows[b.dataset.best].q))); });
 $('cur').addEventListener('change', () => { S.net = -1; nsel = -1; Z.k = 1; });
-for (const i of ['snap', 'kerf', 'view', 'round', 'board', 'ball', 'd', 'dio', 'look', 'cur', 'plate', 'make', 'form', 'holes', 'hw', 'dw', 'bed', 'capc', 'platec', 'bcase', 'lnk', 'lnkat', 'tilt', 'cbw', 'cbl', 'show3']) $(i).addEventListener('change', e => { S.set[i] = e.target.value; if (i === 'dio' && !isSplit() && e.target.value === 'bank') { const c = S.mcu[0]; if (!c.bs || c.bs === 'auto') c.bs = 'top'; } refresh(); }); // 一體式太寬，集中排列時預設放上方
+for (const i of ['snap', 'kerf', 'view', 'round', 'board', 'ball', 'd', 'dio', 'look', 'cur', 'plate', 'make', 'form', 'holes', 'hw', 'dw', 'bed', 'capc', 'platec', 'bcase', 'lnk', 'lnkat', 'feet', 'tilt', 'show3']) $(i).addEventListener('change', e => { S.set[i] = e.target.value; if (i === 'dio' && !isSplit() && e.target.value === 'bank') { const c = S.mcu[0]; if (!c.bs || c.bs === 'auto') c.bs = 'top'; } refresh(); }); // 一體式太寬，集中排列時預設放上方
 $('add').addEventListener('click', () => change(() => { const y = S.keys.length ? Math.max(...S.keys.map(k => k.y)) + 1 : 0, k = { x: 0, y: sn(y), w: +$('nw').value, l: '', h: 0, id: S.nid++ }; fit([k]); S.keys.push(k); S.sel = k.id; }));
 // 屬於哪一半，看最近的按鍵。dropHalf 用畫面上的位置判斷，換半時把 X 換算到另一塊板的座標
 const near = (k, px, pos) => { const q = S.keys.filter(t => !isEnc(t) && t !== k); if (!isSplit() || !q.length) return k.h; const d = t => Math.hypot(pos(t) + t.w / 2 - px - k.w / 2, t.y - k.y); return q.reduce((a, b) => d(b) < d(a) ? b : a).h; };
@@ -588,7 +613,7 @@ $('wr').addEventListener('change', e => { const n = M.nets[S.net]; if (n) saveWi
 const dropWires = f => { push(); for (const q of Object.keys(S.wires)) if (f(q)) delete S.wires[q]; nsel = -1; refresh(); };
 $('wauto').addEventListener('click', () => { const n = M.nets[S.net]; if (n) dropWires(q => q === wkey(n) || (sym() && q.slice(2) === n.id)); });
 $('wall').addEventListener('click', () => dropWires(q => sym() || q.startsWith(cur() + '|')));
-const zoom = f => { const n = S.net >= 0 && M.nets[S.net], q = n && nsel >= 0 && nodes(M, n)[nsel]; if (q) { Z.x = fx(q.x); Z.y = q.y; } Z.k = Math.max(1, Math.min(8, Z.k * f)); draw(); };
+const zoom = f => { const n = S.net >= 0 && S.net < M.nets.length && M.nets[S.net], q = n && nsel >= 0 && nodes(M, n)[nsel]; if (q) { Z.x = fx(q.x); Z.y = q.y; } Z.k = Math.max(1, Math.min(8, Z.k * f)); draw(); };
 $('zi').addEventListener('click', () => zoom(1.6)); $('zo').addEventListener('click', () => zoom(1 / 1.6)); $('zf').addEventListener('click', () => { FIT = null; zoom(0); });
 $('stage').addEventListener('wheel', e => { if (S.tab !== 3 || !e.ctrlKey || !M || M.errors.length) return; e.preventDefault(); const p = pt(e), k = Math.max(1, Math.min(8, Z.k * (e.deltaY < 0 ? 1.2 : 1 / 1.2))), f = Z.k / k; Z.x = p.x + (Z.x - p.x) * f; Z.y = p.y + (Z.y - p.y) * f; Z.k = k; draw(); }, { passive: false });
 const step = d => { nsel = -1; if (!M?.nets) return; const o = order(), i = o.indexOf(S.net); S.net = i < 0 ? o[d > 0 ? 0 : o.length - 1] : o[(i + d + o.length) % o.length]; draw(); keep(); };
@@ -606,7 +631,7 @@ async function save(name, data) {
 }
 const sfx = () => label() ? '-' + label() : '';
 const fw = () => { if (MS.some(m => m.errors.length || !check(m).ok)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的走線不合格，韌體檔已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } save('韌體資料包.zip', zip(pack(MS, 'custom_kb', { board: S.set.board, ball: S.set.ball === '1' }))); };
-$('s0').addEventListener('click', async () => { if (MS.some(m => m.errors.length)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的定位板算不出來，已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } const old = $('msg').textContent, cls = $('msg').className; $('s0').disabled = true; $('msg').textContent = '正在產生列印檔，需要幾秒。'; await new Promise(r => setTimeout(r, 40)); try { await save('3D列印檔.zip', await zipSmall(printPack(MS, +S.set.hw, +S.set.dw, +S.set.tilt))); } finally { $('s0').disabled = false; if ($('msg').textContent.startsWith('正在產生')) { $('msg').textContent = old; $('msg').className = cls; } } });
+$('s0').addEventListener('click', async () => { if (MS.some(m => m.errors.length)) { $('msg').className = 'bad'; $('msg').textContent = '有一半的定位板算不出來，已停止匯出。' + MS.flatMap(m => m.errors).join(' '); return; } const old = $('msg').textContent, cls = $('msg').className; $('s0').disabled = true; $('msg').textContent = '正在產生列印檔，需要幾秒。'; await new Promise(r => setTimeout(r, 40)); try { firmNow(); $('msg').textContent = '正在產生列印檔，需要幾秒。'; await save('3D列印檔.zip', await zipSmall(printPack(MS, +S.set.hw, +S.set.dw, +S.set.tilt))); } finally { $('s0').disabled = false; if ($('msg').textContent.startsWith('正在產生')) { $('msg').textContent = old; $('msg').className = cls; } } });
 $('hw').innerHTML = TRY.map((w, i) => `<option value="${w}">${w.toFixed(1)} mm（試片第 ${i + 1} 格）</option>`).join('');
 $('dw').innerHTML = TRYD.map((w, i) => `<option value="${w}">${w.toFixed(1)} mm（二極體試片第 ${i + 1} 格）</option>`).join('');
 $('s1').addEventListener('click', () => M && !M.errors.length && save(`定位板${sfx()}.dxf`, plateDxf(M)));
@@ -624,7 +649,7 @@ function start(d) {
   if (v && Array.isArray(v.keys)) { v.keys.forEach(k => { k.h = k.h || 0; }); fit(v.keys); v.lay = LT.includes(v.lay) ? v.lay : 0; if (!CATS.some(c => c[0] === v.cat)) v.cat = 'abc'; }
   if (v && v.set && !v.set.dio) { v.set.dio = v.set.split === '1' ? 'bank' : 'key'; v.set.d = '1'; }
   if (v) v.wires = v.wires || {};
-  if (v) v.op = ''; if (v && v.set) v.set.board = 'pico'; // 目前只開放 Pico，舊存檔一併轉換
+  if (v) v.op = ''; if (v && v.set) { v.set.board = 'pico'; if (!LINKS[v.set.lnk]) delete v.set.lnk; delete v.set.cbw; delete v.set.cbl; } // 目前只開放 Pico，舊存檔一併轉換；接口只剩兩種航插
   if (v && Array.isArray(v.keys)) S = { ...S, ...v, set: { ...S.set, ...v.set } }; else { S.set.sym = '1'; load('split48'); }
   refresh();
 }

@@ -133,7 +133,7 @@ function platePrism(p, T = THICK) {
   for (const w of wins) { skirt(e => f(winAt(w, e)), true, prof, tri); wallRing(f(winAt(w, 0)), true, LIP, T, tri); }
   for (const l of big) wallRing(l, true, LIP, T, tri); for (const l of isle) { wallRing(l, false, LIP, T, tri); fillRing(l, [], T, true, tri); }
   for (const q of posts) { const o = f(q.o), h = q.h ? [grow(q.h, 0)] : []; wallRing(o, false, T, Z, tri); fillRing(turn(o), h, Z, true, tri); }
-  wallRing(o2, false, LIP, T, tri); fillRing(o2, [...big, ...p.thru.filter(h => !bolt.has(h)).map(h => grow(h, 0)), ...posts.map(q => f(q.o)), ...wins.map(w => f(winAt(w, 0))), ...cut], T, true, tri); return tri;
+  wallRing(o2, false, LIP, T, tri); fillRing(o2, [...big, ...p.thru.filter(h => !bolt.has(h)).map(h => grow(h, 0)), ...posts.map(q => f(q.o)), ...wins.map(w => f(winAt(w, 0))), ...cut], T, true, tri); if (p.tab) tri.push(...p.tab.tri.map(q => q.map(turnP))); return tri;
 }
 // 直角圈往外推 e，再把角磨圓
 function softRing(l, e, r) {
@@ -174,9 +174,9 @@ const PW = 7, GAP = 0.5; // 柱長、柱子和線的間隙
 const pill = (x, y, dx, dy, L, w) => { const r = w / 2, s = L / 2 - r, a = Math.atan2(dy, dx), out = []; for (const k of [0, 1]) for (let i = 0; i <= 10; i++) { const t = a - Math.PI / 2 + k * Math.PI + i * Math.PI / 10, o = k ? -s : s; out.push([x + dx * o + r * Math.cos(t), y + dy * o + r * Math.sin(t)]); } return out; };
 function postsOf(m, thru, notch, cradle) {
   const c = m.mcu, W = m.W, H = m.H, out = thru.filter(h => h.screw).map(h => ({ x: h.x, y: h.y, r: 2.4, hole: h })), bolts = [...out];
-  const wires = q => [...q.nets.map(n => ({ p: n.pts, e: q.d / 2 + GAP })), ...q.diodes.map(d => ({ p: d.pts, e: 1 + GAP }))], flip = ({ p, e }) => ({ p: p.map(q => [W - q[0], q[1]]), e }); // 兩半鏡射時，另一半的線也要避開，柱子才會跟著對稱
+  const wires = q => [...[...q.nets, ...(q.lw || [])].map(n => ({ p: n.pts, e: q.d / 2 + GAP })), ...q.diodes.map(d => ({ p: d.pts, e: 1 + GAP }))], flip = ({ p, e }) => ({ p: p.map(q => [W - q[0], q[1]]), e }); // 兩半鏡射時，另一半的線也要避開，柱子才會跟著對稱
   const right = m.mate && m.mate.right !== undefined ? !!m.right : !!m.mir, lines = [...wires(m), ...(m.mate ? wires(m.mate).map(flip) : [])].flatMap(({ p, e }) => p.slice(1).map((q, i) => ({ a: p[i], b: q, e, x0: Math.min(p[i][0], q[0]) - e, x1: Math.max(p[i][0], q[0]) + e, y0: Math.min(p[i][1], q[1]) - e, y1: Math.max(p[i][1], q[1]) + e })));
-  const cross = (a, b, e = 0) => a.x < b.x + b.w + e && b.x < a.x + a.w + e && a.y < b.y + b.h + e && b.y < a.y + a.h + e, boxes = [{ x: c.x - 1, y: c.y - 1, w: c.w + 2, h: c.h + 2 }, ...m.encs.map(pocketOf)]; if (m.cas && m.cas.link) boxes.push(linkBox(m.cas)); if (cradle) boxes.push(cradle, ...(m.mate && m.mate.cradle ? [{ ...m.mate.cradle, x: W - m.mate.cradle.x - m.mate.cradle.w }] : [])); if (notch) boxes.push(swapR(notch.side, { x: notch.x0 - 1.5, y: notch.up ? 0 : notch.y - 1.5, w: notch.x1 - notch.x0 + 3, h: 1.5 + (notch.up ? notch.y : (sideways(notch.side) ? W : H) - notch.y) }));
+  const cross = (a, b, e = 0) => a.x < b.x + b.w + e && b.x < a.x + a.w + e && a.y < b.y + b.h + e && b.y < a.y + a.h + e, boxes = [{ x: c.x - 1, y: c.y - 1, w: c.w + 2, h: c.h + 2 }, ...m.encs.map(pocketOf)]; if (m.cas) boxes.push(...caseBoxes(m.cas)); if (cradle) boxes.push(cradle, ...(m.mate && m.mate.cradle ? [{ ...m.mate.cradle, x: W - m.mate.cradle.x - m.mate.cradle.w }] : [])); if (notch) boxes.push(swapR(notch.side, { x: notch.x0 - 1.5, y: notch.up ? 0 : notch.y - 1.5, w: notch.x1 - notch.x0 + 3, h: 1.5 + (notch.up ? notch.y : (sideways(notch.side) ? W : H) - notch.y) }));
   const rim = m.form ? offset([m.form.ring], -0.45)[0] : null, free = r => {
     if (boxes.some(b => cross(r, b, 0.5)) || bolts.some(b => cross(r, { x: b.x - b.r, y: b.y - b.r, w: 2 * b.r, h: 2 * b.r }, 1.5))) return false; const k = r.ring || rectRing(r.x, r.y, r.w, r.h); if (rim && !r.ring && !k.every(q => inRing(q, rim))) return false;
     return !lines.some(l => l.x0 < r.x + r.w && l.x1 > r.x && l.y0 < r.y + r.h && l.y1 > r.y && (inRing(l.a, k) || k.some((q, i) => segHit(l.a, l.b, q, k[(i + 1) % k.length]) || ptSeg(q, l.a, l.b) < l.e || Math.min(ptSeg(l.a, q, k[(i + 1) % k.length]), ptSeg(l.b, q, k[(i + 1) % k.length])) < l.e)));
@@ -200,8 +200,9 @@ function postsOf(m, thru, notch, cradle) {
   const E = 0.6, D = RIM - 2 * E, side = n => { const k = Math.floor((n / 2 - 9) / U); return Array.from({ length: 2 * k + 1 }, (_, i) => n / 2 + (i - k) * U - PW / 2); };
   if (m.form) for (const [x, y, dx, dy, L] of m.form.rim) { const ring = pill(x, y, dx, dy, L, D), v = i => ring.map(q => q[i]), x0 = Math.min(...v(0)), y0 = Math.min(...v(1)); add({ ring, x: x0, y: y0, w: Math.max(...v(0)) - x0, h: Math.max(...v(1)) - y0 }, 1); }
   else for (const x of side(W)) for (const y of [E, H - E - D]) add({ x, y, w: PW, h: D }, 1); if (!m.form) for (const y of side(H)) for (const x of [E, W - E - D]) add({ x, y, w: D, h: PW }, 1);
-  return out.map(({ ks, ...q }) => q);
+  const all = out.map(({ ks, ...q }) => q); return m.cas ? floorOf(m, all).posts : all;
 }
+
 // 一塊定位板 → 立體形狀。hw：軸孔寬（由試片選定），其餘孔用同樣的差值補償
 function plateShape(m, hw, usb = m.mcu.usb, dw = 0.7) {
   const e = (hw - 14) / 2, holes = [], thru = [], pockets = [], hs = [...m.keys, ...m.encs];
@@ -234,9 +235,12 @@ function plateShape(m, hw, usb = m.mcu.usb, dw = 0.7) {
   const close = h => wins ? wins.some(w => inRing([h.x, h.y], w) || w.some((p, i) => ptSeg([h.x, h.y], p, w[(i + 1) % w.length]) < h.r + 2)) : windows.some(w => near(h, w)), weak = m.look && m.look.bio && form ? [] : thru.filter(close); // 螺絲孔離視窗太近才補一塊座
   if (weak.length) windows = cutout([...solids, ...weak.map(h => ({ x: h.x - h.r - WALL, y: h.y - h.r - WALL, w: 2 * (h.r + WALL), h: 2 * (h.r + WALL) }))]);
   if (weak.length && form) wins = softClip(windows, inner);
+  if (wins && !m.look.bio) { const at = thru.filter(h => h.screw && wins.some(w => w.some((p, i) => ptSeg([h.x, h.y], p, w[(i + 1) % w.length]) < 3.1))), disc = at.map(h => circRing(h.x, h.y, 3.4, 48)); if (at.length) wins = wins.flatMap(w => clip('and', [w], disc).length ? openP(clip('not', [w], disc), 1.5).filter(r => area2(r) > 48).map(r => tidy(r)) : [w]); } // 磨圓角的時候可能又靠近螺絲柱，再讓一次
   const A = r => Math.abs(area2(r)) / 2, sum = a => a.reduce((p, q) => p + q, 0), soft = wins || windows.map(w => softRing(w, 0, SOFT)), nw = notch && notch.win ? A(softRing(notch.win, 0, 3)) : 0, bolt = sum(thru.map(h => Math.PI * h.r * h.r)), full = form ? area2(form.ring) / 2 : W * H - 7.7, bite0 = !notch ? 0 : notch.bite ? A(notch.bite.floor) : (notch.x1 - notch.x0) * (notch.up ? notch.y : (sideways(notch.side) ? W : H) - notch.y), body = full - sum(soft.map(A)) - bolt;
-  const cm3 = ((body - nw - sum(holes.map(h => h.r ? Math.PI * h.r * h.r : h.w * h.h))) * LIP + (body - sum(unionRects(pockets).map(l => area2(l) / 2)) - bite0) * (THICK - LIP) + sum(posts.map(q => q.ring ? A(q.ring) : q.r ? Math.PI * (q.r ** 2 - q.hole.r ** 2) : q.w * q.h - 0.55)) * (TALL - THICK) + (cradle ? cradleVol(cradle) : 0)) / 1000, slots = cradle ? sum(cradle.slots.map(r => r.w * r.h)) : 0;
-  return { W, H, holes, thru, pockets, posts, cradle, notch, usb: u, windows, soft, ...(form ? { ring: form.ring, wins, edge: m.look.bio ? 'soft' : undefined } : {}), open: (sum(soft.map(A)) + nw + slots) / (form ? full : W * H), cm3 };
+  const cm3 = ((body - nw - sum(holes.map(h => h.r ? Math.PI * h.r * h.r : h.w * h.h))) * LIP + (body - sum(unionRects(pockets).map(l => area2(l) / 2)) - bite0) * (THICK - LIP) + sum(posts.map(q => q.ring ? A(q.ring) : q.r ? Math.PI * (q.r ** 2 - q.hole.r ** 2) : q.w * q.h - 0.55)) * (TALL - THICK) + (cradle ? cradleVol(cradle) : 0)) / 1000 + (m.cas && m.cas.link ? tabOf(m.cas).vol + 0.13 : 0), slots = cradle ? sum(cradle.slots.map(r => r.w * r.h)) : 0;
+  // 接口的立板：正面這一層和定位板連成一片
+  const tab = m.cas && m.cas.link && tabOf(m.cas); let ring = form && form.ring; if (tab) { ring = tidy(clip('or', [turn(form ? form.ring : frameRing(W, H, 3, 0)), tab.ring]).reduce((a, b) => area2(b) > area2(a) ? b : a)); if (notch) notch.bite = bite(ring, notch); }
+  return { W, H, holes, thru, pockets, posts, cradle, notch, usb: u, windows, soft, tab, ...(ring ? { ring } : {}), ...(form ? { wins, edge: m.look.bio ? 'soft' : undefined } : {}), open: (sum(soft.map(A)) + nw + slots) / (form ? full : W * H), cm3 };
 }
 // 公差試片：5 個軸孔由小到大，旁邊圓點數就是第幾格。卡扣層、背面挖空、總厚、支撐柱都跟定位板相同
 function couponShape() {
@@ -263,7 +267,7 @@ const fitsBed = (w, h, bed) => { for (let a = 0; a <= 90; a++) { const t = a * M
 function printPack(ms, hw, dw = 0.7, deg = 0) {
   const out = {}, two = ms.length > 1;
   ms.forEach((m, i) => { const n = '定位板' + (two ? ['-左半', '-右半'][i] : ''); out[n + '.stl'] = stl(platePrism(plateShape(m, hw, undefined, dw)), two ? ['left', 'right'][i] : 'plate'); });
-  const kase = !!ms[0].cas; if (kase) ms.forEach((m, i) => { out['底殼' + (two ? ['-左半', '-右半'][i] : '') + '.stl'] = stl(casePrint(m, kaseOf(m)), two ? ['case left', 'case right'][i] : 'case'); });
+  const kase = !!ms[0].cas, firm = ms.map(m => m.cas && m.cas.firm).filter(Boolean); if (kase) ms.forEach((m, i) => { const s = kaseOf(m); out['底殼' + (two ? ['-左半', '-右半'][i] : '') + '.stl'] = stl(casePrint(m, s), two ? ['case left', 'case right'][i] : 'case'); if (s.lugs.length) out['腳座' + ['-左半', '-右半'][i] + '.stl'] = stl(lugPrint(m, s), ['feet left', 'feet right'][i]); });
   const held = ms.some(m => plateShape(m, hw, undefined, dw).cradle);
   out['公差試片.stl'] = stl(platePrism(couponShape()), 'fit test'); if (held) out['二極體試片.stl'] = stl(platePrism(clipShape()), 'diode clip test');
   out['列印說明.txt'] = `\ufeff先印「公差試片」${held ? '和「二極體試片」' : ''}，再印定位板${kase ? '，最後印底殼' : ''}。
@@ -309,10 +313,10 @@ ${kase ? caseNotes(ms, deg) : `4. 外殼
 `}
 5. 強度依據
    結構計算條件：單顆鍵受力 30 N（約 3 公斤）、材料彈性模數 1.9 GPa、實心。
-${kase ? `   裝上底殼、只靠四支腳撐著：以比較薄的 Type-C 版計算，分離 42 鍵下沉約 0.7 mm，最大的分離 60% 約 3 mm，應力 15 MPa 以內（PLA 常見抗拉強度約 50 MPa）。平常打字的力約是這裡的十分之一。
+${kase ? `   裝上底殼：${firm.length ? `這份排列最軟的鍵下沉約 ${Math.max(...firm.map(f => f.mm)).toFixed(1)} mm，訂的上限是 ${MAT.ok} mm。` : ''}這是快速估算，拿 16 塊板的完整結構計算比對過，逐鍵大多差兩成以內，偏保守。平常打字的力約是這裡的十分之一。
 ` : ''}   支撐柱貼著平面時：以 7 種內建範例、多種擺法計算，受力的鍵下沉不到 0.2 mm。
    只鎖螺絲、底下懸空時：會彎 2 到 6 mm，應力 12 到 23 MPa。所以底下一定要有底殼或平面。
-   這是計算結果，沒有實際列印測試。自訂配列沒有逐一計算。
+   這是計算結果，沒有實際列印測試。
 `;
   return out;
 }
