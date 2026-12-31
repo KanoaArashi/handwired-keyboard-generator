@@ -45,6 +45,7 @@ th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);whit
 tr[data-n]{cursor:pointer}tr.on{background:var(--sel)}
 code{font-size:14px;background:var(--plate);padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}ol,ul{margin:0;padding-inline-start:1.4em}li{margin-bottom:8px}
 [hidden]{display:none!important}
+#klet{flex-basis:100%;width:100%;height:120px;font:14px/1.5 monospace;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}#kle{align-items:end}#klef{padding:7px;width:320px;max-width:100%}#klen:empty,#klem:empty{display:none}.hint.bad{color:var(--bad);font-weight:700}#klem{margin:0 0 12px;padding:10px 14px;border-inline-start:4px solid var(--row);background:var(--plate)}
 #out{width:100%;height:160px;font:13px/1.4 monospace}
 .r{color:var(--row);font-weight:700}.c{color:var(--col);font-weight:700}.k{color:var(--key);font-weight:700}.e{color:var(--enc);font-weight:700}.l{color:var(--link);font-weight:700}
 @media(max-width:760px){#cats{grid-template-columns:repeat(3,minmax(0,1fr))}#caps{grid-template-columns:repeat(auto-fill,minmax(56px,1fr))}#msg{flex-basis:100%}#who{min-height:3.1em;flex-basis:100%}.end{margin-inline-start:0}h1{font-size:22px;margin-bottom:6px}nav button{padding:6px 10px}}
@@ -54,6 +55,7 @@ code{font-size:14px;background:var(--plate);padding:2px 5px;border-radius:4px;ov
 <main class="in">
 <div class="bar" id="all">
 <label data-p="1">範例<select id="preset"></select></label>
+<button id="kleb" data-p="1" aria-expanded="false">匯入 KLE</button>
 <label id="syml" data-p="1">左右對稱<select id="sym"><option value="0">不強制</option><option value="1">板子對稱</option><option value="2">板子和鍵位都對稱</option></select></label>
 <button id="add" data-p="1">加一顆鍵</button><button id="addk" data-p="1">加一顆旋鈕</button>
 <label id="hl" data-p="23">哪一半<select id="cur"><option value="0">左半</option><option value="1">右半</option></select></label>
@@ -69,8 +71,11 @@ code{font-size:14px;background:var(--plate);padding:2px 5px;border-radius:4px;ov
 <button id="s0" class="pri" data-m="print">存 3D 列印檔</button><button id="s1" class="pri" data-m="laser">存定位板 DXF</button>
 <button id="s3" class="pri" data-p="3">存走線圖</button><button id="s6" class="pri" data-p="3">存韌體資料包</button><button id="s7" class="pri" data-p="4">存成圖片</button></span>
 </div>
+<div class="bar box" id="kle" hidden><p class="hint"><b>匯入 keyboard-layout-editor.com 的排列。</b>在 KLE 點「Raw data」，把框裡的文字全選複製，貼到這裡。</p>
+<textarea id="klet" aria-label="KLE 的 Raw data" spellcheck="false" placeholder='["Esc","Q","W"],&#10;[{w:1.5},"Tab","A"]'></textarea>
+<button id="klego" class="pri">匯入</button><label>或選 KLE 下載的 .json 檔，選了就匯入<input type="file" id="klef" accept=".json,.txt,application/json,text/plain"></label><p class="hint bad" id="klen" role="alert"></p></div>
 <div id="desk"><svg id="stage" role="img" aria-label="鍵盤圖面"></svg><div id="c3w"><canvas id="c3" role="img" aria-label="鍵盤 3D 預覽" hidden></canvas><canvas id="c3d" aria-hidden="true"></canvas></div><div id="sizer" data-p="4"><p id="size3"></p><button id="dims" aria-pressed="true">標出尺寸</button></div>
-<div id="st"><div id="msg" role="status"></div><div class="seg" id="ops" role="group" aria-label="設定"><button data-o="mcu" data-p="123">主控</button><button data-o="bank" data-p="123">二極體</button><button data-o="wire" data-p="3">走線</button><button data-o="case" data-p="24">底殼</button><button data-o="more" data-p="123">其他設定</button></div></div><p id="symn" role="status"></p>
+<div id="st"><div id="msg" role="status"></div><div class="seg" id="ops" role="group" aria-label="設定"><button data-o="mcu" data-p="123">主控</button><button data-o="bank" data-p="123">二極體</button><button data-o="wire" data-p="3">走線</button><button data-o="case" data-p="24">底殼</button><button data-o="more" data-p="123">其他設定</button></div></div><p id="symn" role="status"></p><p id="klem" data-p="1" role="status"></p>
 <div class="bar box" data-q="mcu"><b class="ttl" id="mcut"></b>
 <label id="boardl">主控板<select id="board"><option value="pico">Raspberry Pi Pico（RP2040，26 支腳）</option></select></label><button id="midb">放到上方正中間</button><label>位置<select id="side"><option value="top"></option><option value="bottom"></option><option value="right"></option><option value="left"></option></select></label>
 <label>對齊<select id="mal"><option value="">自由位置</option><option value="0">預設</option><option value="t"></option><option value="c"></option><option value="b"></option></select></label><label><span id="mgxl"></span><input id="mgx" inputmode="decimal"></label><label><span id="mgyl"></span><input id="mgy" inputmode="decimal"></label>

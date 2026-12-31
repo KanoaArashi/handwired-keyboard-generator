@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url), read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const earcut = require('../vendor/earcut.min.js'), Clipper = require('../vendor/clipper.min.js');
-const K = new Function('earcut', 'ClipperLib', ['core', 'solid', 'form', 'case', 'strength'].map(n => read(`src/${n}.js`)).join('') + ';return { build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
+const K = new Function('earcut', 'ClipperLib', ['core', 'kle', 'solid', 'form', 'case', 'strength'].map(n => read(`src/${n}.js`)).join('') + ';return { kleImport, build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
 
 // Choc V2 焊盤座標，取自 kiswitch 的 SW_Kailh_Choc_V2_1.00u.kicad_mod，刻意不用 src/ 裡的常數
 const PAD = [[0, -5.9], [5, -3.8]], ccw = ([x, y]) => [y, -x];
@@ -79,6 +79,13 @@ if (!only) { // 左右兩半各有自己的座標，可以重疊。韌體的鍵�
   const files = K.pack([K.build(L, o), K.build(R, { ...o, ...K.mirrorPos({ usb: 'up', side: 'right', pos: 0 }) })], 'custom_kb', { board: 'pico', ball: true }), map = JSON.parse(Object.entries(files).find(([n]) => n.endsWith('/keyboard.json'))[1]).layouts.LAYOUT.layout.map(k => ({ w: 1, ...k }));
   if (!K.overlaps([...L, ...R]).length || K.overlaps(map).length || map.length !== ks.length) { fail++; console.log('失敗：韌體的鍵位圖左右重疊'); }
 }
-const page = read('index.html'), stale = ['core', 'solid', 'form', 'case', 'strength', 'view3d', 'page.ui'].filter(n => !page.includes(read(`src/${n}.js`)));
+if (!only) { // 匯入 KLE：寬度、斜的鍵、分離式、看不懂的文字
+  const one = K.kleImport('["Esc","Q",{w:1.5},"W"],\n[{y:0.5},"!\\n1",{h:2},"Enter"]'), at = l => one.keys.find(k => k.l === l);
+  const half = x => `[{r:0,rx:${x},ry:0,y:0},"A","B","C"],[{y:0},"D","E","F"],[{r:${x ? -20 : 20},rx:${x + 1.5},ry:4,y:-0.5,x:-0.5},"Space"]`, two = K.kleImport(`${half(0)},${half(9)}`);
+  const bad = ['', 'https://example.com/', '[["A"'].filter(t => { try { K.kleImport(t); return true; } catch { return false; } });
+  const ok = one.keys.length === 5 && !one.split && at('Q').x === 1 && at('W').w === 1.5 && at('1').y === 1.5 && one.info.tall === 1 && two.split && two.keys.length === 14 && two.keys.filter(k => k.h).length === 7 && two.info.turned === 2 && !K.overlaps(two.keys.map((k, i) => ({ ...k, id: i }))).length && !bad.length;
+  if (!ok) { fail++; console.log('失敗：匯入 KLE', JSON.stringify({ one, two, bad })); }
+}
+const page = read('index.html'), stale = ['core', 'kle', 'solid', 'form', 'case', 'strength', 'view3d', 'page.ui'].filter(n => !page.includes(read(`src/${n}.js`)));
 if (stale.length && !only) { fail++; console.log('失敗：index.html 不是最新，請執行 node build.mjs。不一致的檔案：', stale.join()); }
 console.log(`${boards} 塊板，${keys} 顆軸，${cases} 個底殼，${fail} 項失敗`); process.exit(fail ? 1 : 0);

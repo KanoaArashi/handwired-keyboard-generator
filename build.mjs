@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 const at = p => new URL(p, import.meta.url), read = p => readFileSync(at(p), 'utf8'), next = '</script><script>';
 const skip = (s, n) => s.split('\n').slice(n).join('\n');
-const html = read('src/page.head.html') + read('src/core.js')
+const html = read('src/page.head.html') + read('src/core.js') + read('src/kle.js')
   + next + '/* earcut 3.3.0, ISC License, Copyright (c) 2026, Mapbox. https://github.com/mapbox/earcut\n' + skip(read('vendor/earcut.LICENSE'), 2) + '*/\n' + read('vendor/earcut.min.js') + '\n'
   + next + '/* Clipper 6.4.2 (clipper-lib), http://www.angusj.com, Copyright (c) 2010-2017 Angus Johnson, JavaScript port by Timo\n' + read('vendor/clipper.LICENSE') + '*/\n' + read('vendor/clipper.min.js')
   + next + '\n' + read('src/solid.js') + read('src/form.js') + read('src/case.js') + read('src/strength.js')

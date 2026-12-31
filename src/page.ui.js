@@ -70,8 +70,8 @@ function applySym(base = 0) {
 }
 // 依中心位置把鍵分成兩半：找最大的水平空隙，沒有空隙就取正中央
 const assign = () => { const mid = (Math.min(...S.keys.map(k => k.x)) + Math.max(...S.keys.map(k => k.x + k.w))) / 2; S.keys.forEach(k => { k.h = k.x + k.w / 2 < mid ? 0 : 1; }); };
-const snap = () => JSON.stringify({ keys: S.keys, split: S.set.split, sym: S.set.sym, ax: S.ax, mcu: S.mcu, wires: S.wires });
-const restore = t => { const v = JSON.parse(t); S.keys = v.keys; S.set.split = v.split; S.set.sym = v.sym; S.ax = v.ax; S.mcu = v.mcu; S.wires = v.wires || {}; nsel = -1; };
+const snap = () => JSON.stringify({ keys: S.keys, split: S.set.split, sym: S.set.sym, ax: S.ax, mcu: S.mcu, wires: S.wires, dio: S.set.dio });
+const restore = t => { const v = JSON.parse(t); S.keys = v.keys; S.set.split = v.split; S.set.sym = v.sym; S.ax = v.ax; S.mcu = v.mcu; S.wires = v.wires || {}; if (v.dio) S.set.dio = v.dio; nsel = -1; $('klem').textContent = ''; };
 const snapv = () => +S.set.snap, sn = v => Math.round(Math.round(v / snapv()) * snapv() * 1000) / 1000;
 const push = () => { undo.push(snap()); if (undo.length > 100) undo.shift(); redo = []; };
 const keep = () => { try { localStorage.setItem('hw-kb-2', JSON.stringify(S)); } catch (e) {} };
@@ -276,7 +276,7 @@ function bend(d, x, y) {
 // 鍵位設定的提醒：只講會讓鍵盤不能用的事
 function advice() {
   const all = LT.flatMap(L => S.keys.flatMap(k => slots(k).map(q => [L, codeOf(k, L, q), k]))), out = [], ks = S.keys.filter(k => !isEnc(k) && codeOf(k) === NO), to = (c, r) => { const m = r.exec(c); return m ? +m[1] : 0; };
-  if (ks.length) { const o = ks.map(k => k.o).filter(Boolean); out.push(`有 ${ks.length} 顆鍵還沒選功能（虛線框）${o.length ? `，其中 ${o.slice(0, 5).map(t => `「${t}」`).join('')}是以前打字輸入、清單裡沒有的名稱` : ''}。`); }
+  if (ks.length) { const o = ks.map(k => k.o).filter(Boolean); out.push(`有 ${ks.length} 顆鍵還沒選功能（虛線框）${o.length ? `，其中 ${o.slice(0, 5).map(t => `「${t}」`).join('')}在清單裡沒有對應的鍵` : ''}。`); }
   for (const n of [1, 2, 3]) {
     const used = all.some(q => q[0] === n && q[1] !== TR);
     if (used && !all.some(q => to(q[1], /^(?:MO|TG|OSL|LT)\((\d)/) === n)) out.push(`第 ${n} 層放了鍵，但沒有任何鍵能切過去，請到「圖層」分類放一顆「層${n}」。`);
@@ -349,15 +349,15 @@ function draw() {
     const k = S.keys.find(q => q.id === S.sel), mx = Math.min(...S.keys.map(q => q.x)), my = Math.min(...S.keys.map(q => q.y));
     for (const i of ['kx', 'ky', 'kw', 'del']) $(i).disabled = !k; $('half').hidden = !isSplit(); $('half').disabled = !k || sym() === 2;
     const put = (i, v) => { if (document.activeElement !== $(i)) $(i).value = v; };
-    put('kx', k ? r3(k.x - mx) : ''); put('ky', k ? r3(k.y - my) : ''); $('kw').value = k ? k.w : '';
+    put('kx', k ? r3(k.x - mx) : ''); put('ky', k ? r3(k.y - my) : ''); if (k && ![...$('kw').options].some(o => +o.value === k.w)) $('kw').add(new Option(k.w + 'u', k.w)); $('kw').value = k ? k.w : '';
     const en = !!k && isEnc(k); $('kwl').hidden = en; $('ekey').hidden = !k; if (!drag) palette(k);
     const nk = S.keys.filter(isEnc).length;
     const off = S.keys.filter(q => Math.abs(q.w / snapv() - Math.round(q.w / snapv())) > 1e-6);
     if (ov.length) { msg.className = 'bad'; msg.textContent = `有 ${ov.length} 處重疊，紅框處必須移開${ov.flat().some(isEnc) ? '，或把旋鈕帽改小' : ''}。`; }
     else msg.textContent = `${S.keys.length - nk} 顆鍵${nk ? `、${nk} 顆旋鈕` : ''}，沒有重疊。` + (isSplit() ? (sym() ? symText().replace(/：外框、軸孔.*/, '。') : '') + (S.keys.some(q => q.w >= 6) ? '長空白鍵會整顆歸到一半，請改成兩顆短鍵。' : '') : '') + (off.length ? `其中 ${off.length} 顆的寬度不是 ${snapv()}u 的整數倍，旁邊會留下縫。` : '');
     if (!ov.length) {
-      const er = MS.map((m, i) => m.errors.length ? `${isSplit() ? ['左半', '右半'][i] : ''}定位板算不出來：${m.errors.join(' ')}` : '').filter(Boolean);
-      if (er.length) { msg.className = 'bad'; msg.textContent = er.join(' '); }
+      const er = MS.map((m, i) => m.errors.length ? `${isSplit() ? ['左半', '右半'][i] : ''}定位板算不出來：${m.errors.join(' ').replace(isSplit() ? '、改成分離式' : '', '')}` : '').filter(Boolean);
+      if (er.length) { msg.className = 'bad'; msg.textContent = er.join(' '); if (!drag) addFix(MS.map((m, h) => /二極體放在/.test(m.errors.join()) ? { h } : null).filter(Boolean)); }
       else msg.textContent += `銅線共 ${copper(MS).toFixed(1)} m。` + (shown ? '' : '定位板 ' + MS.map((m, i) => `${isSplit() ? ['左半', '右半'][i] + ' ' : ''}${m.W.toFixed(1)} × ${m.H.toFixed(1)} mm`).join('，') + '。') + advice() + firmText(true);
       if (!er.length && !drag) wireNote();
     } else msg.textContent += '移開之前，定位板無法計算。';
@@ -433,7 +433,7 @@ function caseInfo() {
 // 走線不合格的那一半，和一鍵找合格排法的按鈕。手動走線造成的不合格，要回去改那條線
 const badWire = () => MS.map((m, h) => { if (m.errors.length) return null; const c = check(m); return c.ok ? null : { h, man: c.man.length }; }).filter(Boolean), part2 = h => isSplit() ? ['左半', '右半'][h] : '';
 const badText = b => b.map(q => `${part2(q.h)}走線不合格。${q.man ? '到「3 走線與焊接」拖開紅圈處，或按「恢復自動」。' : ''}`).join('');
-const addFix = b => { const q = b.find(t => !t.man); if (!q) return; const e = document.createElement('button'); e.type = 'button'; e.dataset.fix = q.h; e.textContent = `幫${part2(q.h) || '我'}找合格的排法`; $('msg').append(' ', e); };
+const addFix = b => { const q = b.find(t => !t.man); if (!q) return; const e = document.createElement('button'); e.type = 'button'; e.dataset.fix = q.h; e.textContent = `幫${sym() ? '左右兩半' : part2(q.h) || '我'}找合格的排法`; $('msg').append(' ', e); };
 const wireNote = () => { const b = badWire(); if (!b.length) return; $('msg').className = 'bad'; $('msg').textContent = badText(b); addFix(b); };
 $('msg').addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (!b) return; S.set.cur = b.dataset.fix; S.op = S.set.dio === 'bank' ? 'bank' : 'mcu'; S.sel = null; S.net = -1; refresh(); findBest(); });
 const ovl = () => clash().length ? '有按鍵重疊，請先回「1 排列」移開。' : '';
@@ -548,7 +548,7 @@ addEventListener('keydown', e => {
 });
 document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { S.tab = +b.dataset.t; S.op = ''; FIT = null; refresh(); } });
 $('ops').addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (b) { S.op = S.op === b.dataset.o ? '' : b.dataset.o; draw(); keep(); } });
-$('preset').addEventListener('change', e => { if (!e.target.value) return; push(); S.set.preset = e.target.value; S.net = -1; load(S.set.preset); FIT = null; note2 = applySym(); refresh(); });
+$('preset').addEventListener('change', e => { if (!e.target.value) return; push(); S.set.preset = e.target.value; S.net = -1; load(S.set.preset); $('klem').textContent = ''; FIT = null; note2 = applySym(); refresh(); });
 $('split').addEventListener('change', e => { push(); S.set.split = e.target.value; S.set.cur = '0'; S.net = -1; if (isSplit()) { assign(); S.set.dio = 'bank'; S.mcu[1] = mirrorPos({ ...S.mcu[0], side: 'right' }); S.mcu[0].side = 'right'; note2 = applySym(); } else { const dx = apart(halfOf(0), halfOf(1)); if (dx) halfOf(1).forEach(k => { k.x = r3(k.x + dx); }); S.set.dio = 'key'; } S.set.preset = ''; S.mcu[0].side = 'right'; refresh(); });
 // 改主控或二極體排的設定：可復原，對稱時另一半同步
 const place = fn => { push(); FIT = null; const c = S.mcu[cur()]; fn(c); syncPos(cur()); refresh(); };
@@ -595,12 +595,26 @@ function findBest() {
 function showBest() {
   const b = BEST && BEST.key === bestKey() ? BEST : null, on = S.op === 'mcu' || S.op === 'bank', part = isSplit() && !sym() ? [M] : MS, now = M && !MS.some(m => m.errors.length) ? copper(part, 1) : 0, c = S.mcu[cur()], bank = S.set.dio === 'bank'; if (!on) return;
   $('find').disabled = !!b && !b.rows; $('find').textContent = b && !b.rows ? `計算中 ${Math.round(b.n / b.of * 100)}%` : '自動找最短'; $('nowl').textContent = now ? `${isSplit() ? (sym() ? '左右' : label()) : ''}銅線共 ${now.toFixed(1)} m${part.some(m => m.lw && m.lw.length) ? '（不含接口線）' : ''}` : '';
-  $('best').innerHTML = b && b.rows ? b.rows.map((r, i) => { const same = c.side === r.q.side && c.usb === r.q.usb && (!bank || c.bs === r.q.bs) && c.gx == null && c.gy == null && c.bgx == null && Math.abs(r.len - now) < .02; return `<button data-best="${i}" aria-pressed="${same}"><b>${r.len.toFixed(1)} m</b><span>${bank ? `二極體${sideName(r.q.bs).replace(/（.*/, '')}，` : ''}主控${sideName(r.q.side).replace(/（.*/, '')}，USB 朝${usbName(r.q.usb)}</span><small>${r.w.toFixed(0)} × ${r.h.toFixed(0)} mm</small></button>`; }).join('') || '<span>沒有合格的排法。把孤立或錯開的鍵移近其他鍵，再找一次。</span>' : '';
+  $('best').innerHTML = b && b.rows ? b.rows.map((r, i) => { const same = c.side === r.q.side && c.usb === r.q.usb && (!bank || c.bs === r.q.bs) && c.gx == null && c.gy == null && c.bgx == null && Math.abs(r.len - now) < .02; return `<button data-best="${i}" aria-pressed="${same}"><b>${r.len.toFixed(1)} m</b><span>${bank ? `二極體${sideName(r.q.bs).replace(/（.*/, '')}，` : ''}主控${sideName(r.q.side).replace(/（.*/, '')}，USB 朝${usbName(r.q.usb)}</span><small>${r.w.toFixed(0)} × ${r.h.toFixed(0)} mm</small></button>`; }).join('') || '<span>沒有合格的排法。把孤立或錯開的鍵移近其他鍵，或減少鍵數，再找一次。</span>' : '';
 }
 $('find').addEventListener('click', findBest);
 $('best').addEventListener('click', e => { const b = e.target.closest('[data-best]'); if (b) place(c => Object.assign(c, asMcu(BEST.rows[b.dataset.best].q))); });
 $('cur').addEventListener('change', () => { S.net = -1; nsel = -1; Z.k = 1; });
 for (const i of ['snap', 'kerf', 'view', 'round', 'board', 'ball', 'd', 'dio', 'look', 'cur', 'plate', 'make', 'form', 'holes', 'hw', 'dw', 'bed', 'capc', 'platec', 'bcase', 'lnk', 'lnkat', 'feet', 'tilt', 'show3']) $(i).addEventListener('change', e => { S.set[i] = e.target.value; if (i === 'dio' && !isSplit() && e.target.value === 'bank') { const c = S.mcu[0]; if (!c.bs || c.bs === 'auto') c.bs = 'top'; } refresh(); }); // 一體式太寬，集中排列時預設放上方
+// ---- 匯入 KLE ----
+const kleOpen = on => { $('kle').hidden = !on; $('kleb').setAttribute('aria-expanded', on); $('klen').textContent = ''; if (on) $('klet').focus(); };
+$('kleb').addEventListener('click', () => kleOpen($('kle').hidden));
+document.querySelector('nav').addEventListener('click', () => kleOpen(false));
+function kleTake(text) {
+  let v; const t = text.trim(); if (!t) { $('klen').textContent = '還沒貼上內容。'; return; }
+  try { v = kleImport(t); } catch (e) { $('klen').textContent = (/^https?:/i.test(t) ? '這是網址，網頁讀不到裡面的排列。' : `沒有匯入：${/^(裡面|有 )/.test(e.message) ? e.message : '格式不對'}。`) + '請到 KLE 的「Raw data」，全選複製裡面的文字再貼一次。'; return; }
+  push(); S.keys = v.keys.map(k => ({ ...k, id: S.nid++ })); Object.assign(S, { sel: null, lay: 0, net: -1, wires: {}, op: '', mcu: [{ side: 'right', pos: 0, usb: 'up' }, { side: 'left', pos: 0, usb: 'up' }] });
+  Object.assign(S.set, { split: v.split ? '1' : '0', dio: v.split ? 'bank' : 'key', cur: '0', preset: '' }); if (S.set.sym === '2' && !(v.split && mirrorFit(halfOf(0), halfOf(1)).same)) S.set.sym = '1'; // 不能鏡射的排列照原樣放
+  FIT = null; note2 = applySym(); refresh(); kleOpen(false); $('klet').value = ''; const q = v.info;
+  $('klem').textContent = `匯入 ${v.keys.length} 顆鍵，當成${v.split ? '分離式' : '一體式'}。不對的話，到「其他設定」改「形式」。` + (q.turned ? `${q.turned} 顆斜的鍵已經轉正，因為定位板只能做正的軸孔，請檢查位置。` : '') + (q.tall ? `${q.tall} 顆直的鍵，軸放在正中央，圖上只畫 1u 高。` : '') + (q.knobs ? `${q.knobs} 顆旋鈕沒有匯入，請用「加一顆旋鈕」。` : '') + (q.blank ? `${q.blank} 顆鍵沒有功能，在下面點選，或之後在 Vial 設。` : '');
+}
+$('klego').addEventListener('click', () => kleTake($('klet').value));
+$('klef').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 1e6) { $('klen').textContent = '檔案太大，不是 KLE 的排列檔。'; return; } kleTake(await f.text()); });
 $('add').addEventListener('click', () => change(() => { const y = S.keys.length ? Math.max(...S.keys.map(k => k.y)) + 1 : 0, k = { x: 0, y: sn(y), w: +$('nw').value, l: '', h: 0, id: S.nid++ }; fit([k]); S.keys.push(k); S.sel = k.id; }));
 // 屬於哪一半，看最近的按鍵。dropHalf 用畫面上的位置判斷，換半時把 X 換算到另一塊板的座標
 const near = (k, px, pos) => { const q = S.keys.filter(t => !isEnc(t) && t !== k); if (!isSplit() || !q.length) return k.h; const d = t => Math.hypot(pos(t) + t.w / 2 - px - k.w / 2, t.y - k.y); return q.reduce((a, b) => d(b) < d(a) ? b : a).h; };
