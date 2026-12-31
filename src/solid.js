@@ -308,7 +308,7 @@ const fitsBed = (w, h, bed) => { for (let a = 0; a <= 90; a++) { const t = a * M
 function printPack(ms, hw, dw = 0.7, deg = 0) {
   const out = {}, two = ms.length > 1;
   ms.forEach((m, i) => { const n = '定位板' + (two ? ['-左半', '-右半'][i] : ''); out[n + '.stl'] = stl(platePrism(plateShape(m, hw, undefined, dw)), two ? ['left', 'right'][i] : 'plate'); });
-  const kase = !!ms[0].cas, firm = ms.map(m => m.cas && m.cas.firm).filter(Boolean); if (kase) ms.forEach((m, i) => { const s = kaseOf(m); out['底殼' + (two ? ['-左半', '-右半'][i] : '') + '.stl'] = stl(casePrint(m, s), two ? ['case left', 'case right'][i] : 'case'); if (s.lugs.length) out['腳座' + ['-左半', '-右半'][i] + '.stl'] = stl(lugPrint(m, s), ['feet left', 'feet right'][i]); });
+  const kase = !!ms[0].cas, firm = ms.map(m => m.cas && m.cas.firm).filter(Boolean); if (kase) ms.forEach((m, i) => { const s = kaseOf(m); out['底殼' + (two ? ['-左半', '-右半'][i] : '') + '.stl'] = stl(casePrint(m, s), two ? ['case left', 'case right'][i] : 'case'); if (m.cas.tb) out['軌跡球模塊.stl'] = stl(podPrint(m), 'trackball module'); if (s.lugs.length) out['腳座' + ['-左半', '-右半'][i] + '.stl'] = stl(lugPrint(m, s), ['feet left', 'feet right'][i]); });
   const held = ms.some(m => plateShape(m, hw, undefined, dw).cradle);
   out['公差試片.stl'] = stl(platePrism(couponShape()), 'fit test'); if (held) out['二極體試片.stl'] = stl(platePrism(clipShape()), 'diode clip test');
   out['列印說明.txt'] = `\ufeff先印「公差試片」${held ? '和「二極體試片」' : ''}，再印定位板${kase ? '，最後印底殼' : ''}。

@@ -762,11 +762,12 @@ function firmware(ms, name, opt) {
   let h = '#pragma once\n';
   if (split) h += '\n// 左右由快閃記憶體記錄。首次燒錄：左半 qmk flash -bl uf2-split-left，右半 -bl uf2-split-right\n#define EE_HANDS\n';
   if (split && E && !ms[1].encs.length) h += '\n// 只有左半有旋鈕\n#define NUM_ENCODERS_RIGHT 0\n'; // 右半給空陣列時 QMK 會編譯失敗
-  const ball = ms[0].ball || B.ball;
-  if (opt.ball) h += `\n// 軌跡球預留（SPI0）。裝上感測器並在 rules.mk 啟用驅動後才會用到\n#define SPI_DRIVER SPID0\n#define SPI_SCK_PIN GP${ball.SCK}\n#define SPI_MOSI_PIN GP${ball.MOSI}\n#define SPI_MISO_PIN GP${ball.MISO}\n#define POINTING_DEVICE_CS_PIN GP${ball.CS}\n`;
+  const ball = ms[0].ball || B.ball, pod = opt.pod >= 0, spi = pod ? '' : '。裝上感測器並在 rules.mk 啟用驅動後才會用到';
+  if (opt.ball || pod) h += `\n// 軌跡球${pod ? '感測器 PMW3360' : '預留'}（SPI0）${spi}\n#define SPI_DRIVER SPID0\n#define SPI_SCK_PIN GP${ball.SCK}\n#define SPI_MOSI_PIN GP${ball.MOSI}\n#define SPI_MISO_PIN GP${ball.MISO}\n#define POINTING_DEVICE_CS_PIN GP${ball.CS}\n`;
+  if (pod) h += (split ? `\n// 軌跡球裝在${['左', '右'][opt.pod]}半\n#define SPLIT_POINTING_ENABLE\n#define POINTING_DEVICE_${['LEFT', 'RIGHT'][opt.pod]}\n` : '') + `\n// 軌跡球方向：游標走錯方向時，把其中一行前面的兩條斜線拿掉，重新編譯\n// #define POINTING_DEVICE_ROTATION_90\n// #define POINTING_DEVICE_ROTATION_180\n// #define POINTING_DEVICE_ROTATION_270\n// #define POINTING_DEVICE_INVERT_X\n// #define POINTING_DEVICE_INVERT_Y\n`;
   const km = { version: 1, keyboard: 'handwired/' + name, keymap: 'default', layout: 'LAYOUT', layers: layers.map(L => all.map(a => codeOf(a.k, L))) };
   if (E) km.encoders = layers.map(L => encs.map(({ e }) => ({ ccw: codeOf(e, L, 'tl'), cw: codeOf(e, L, 'tr') })));
-  return { 'keyboard.json': JSON.stringify(j, null, 2) + '\n', 'config.h': h, 'keymap.json': JSON.stringify(km, null, 2) + '\n' };
+  return { 'keyboard.json': JSON.stringify(j, null, 2) + '\n', 'config.h': h, 'keymap.json': JSON.stringify(km, null, 2) + '\n', ...(pod ? { 'rules.mk': 'POINTING_DEVICE_ENABLE = yes\nPOINTING_DEVICE_DRIVER = pmw3360\n', 'halconf.h': '#pragma once\n\n#define HAL_USE_SPI TRUE\n\n#include_next <halconf.h>\n', 'mcuconf.h': '#pragma once\n\n#include_next <mcuconf.h>\n\n#undef RP_SPI_USE_SPI0\n#define RP_SPI_USE_SPI0 TRUE\n' } : {}) };
 }
 // ---- 韌體資料包：同一包可放進 qmk_firmware（:default）或 vial-qmk（:vial） ----
 // Vial 解鎖用的兩顆鍵：左半（或整把）最前面和最後面的一顆
@@ -793,7 +794,7 @@ function pack(ms, name, opt) {
   let u = 0xcbf29ce484222325n; for (const b of new TextEncoder().encode(name + v + JSON.stringify(j.matrix_pins))) u = ((u ^ BigInt(b)) * 0x100000001b3n) & 0xffffffffffffffffn;
   const id = u.toString(16).padStart(16, '0').match(/../g).map(h => '0x' + h.toUpperCase()).join(', ');
   km.keymap = 'vial'; while (km.layers.length < LAYERS) { km.layers.push(km.layers[0].map(() => TR)); if (km.encoders) km.encoders.push(km.encoders[0].map(() => ({ ccw: TR, cw: TR }))); }
-  return { [d + 'keyboard.json']: fw['keyboard.json'], [d + 'config.h']: fw['config.h'], [d + 'keymaps/default/keymap.json']: fw['keymap.json'], [d + 'keymaps/vial/keymap.json']: JSON.stringify(km, null, 2) + '\n', [d + 'keymaps/vial/vial.json']: v + '\n', [d + 'keymaps/vial/rules.mk']: 'VIA_ENABLE = yes\nVIAL_ENABLE = yes\n',
+  return { [d + 'keyboard.json']: fw['keyboard.json'], [d + 'config.h']: fw['config.h'], ...Object.fromEntries(['rules.mk', 'halconf.h', 'mcuconf.h'].filter(n => fw[n]).map(n => [d + n, fw[n]])), [d + 'keymaps/default/keymap.json']: fw['keymap.json'], [d + 'keymaps/vial/keymap.json']: JSON.stringify(km, null, 2) + '\n', [d + 'keymaps/vial/vial.json']: v + '\n', [d + 'keymaps/vial/rules.mk']: 'VIA_ENABLE = yes\nVIAL_ENABLE = yes\n',
     [d + 'keymaps/vial/config.h']: `#pragma once\n\n#define VIAL_KEYBOARD_UID { ${id} }\n#define VIAL_UNLOCK_COMBO_ROWS { ${two.map(k => k[0]).join(', ')} }\n#define VIAL_UNLOCK_COMBO_COLS { ${two.map(k => k[1]).join(', ')} }\n` };
 }
 // ZIP（檔名用 UTF-8）。small：先壓縮好的內容，沒有就原樣放進去

@@ -1,5 +1,5 @@
 // 不需要安裝任何套件：node test/check.mjs。每個範例開一個程序同時跑；只查一個範例：node test/check.mjs split42
-// 用內建範例產生板子，檢查：走線間距、每顆軸的 ①② 有沒有接對線、定位板、底殼、腳座的網格是否封閉、底面鏤空是不是 48%、接口的三條銅線有沒有碰到別人、Pico 的針腳有沒有蓋好、穩固度夠不夠、index.html 是否由目前的原始碼產生
+// 用內建範例產生板子，檢查：走線間距、每顆軸的 ①② 有沒有接對線、定位板、底殼、腳座的網格是否封閉、底面鏤空是不是 48%、接口的三條銅線有沒有碰到別人、Pico 的針腳有沒有蓋好、穩固度夠不夠、軌跡球模塊裝不裝得起來、index.html 是否由目前的原始碼產生
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -7,7 +7,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url), read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const earcut = require('../vendor/earcut.min.js'), Clipper = require('../vendor/clipper.min.js');
-const K = new Function('earcut', 'ClipperLib', ['core', 'tilt', 'kle', 'solid', 'form', 'case', 'strength', 'engine'].map(n => read(`src/${n}.js`)).join('') + ';return { kleImport, build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
+const K = new Function('earcut', 'ClipperLib', ['core', 'tilt', 'kle', 'solid', 'form', 'case', 'ball', 'strength', 'engine'].map(n => read(`src/${n}.js`)).join('') + ';return { kleImport, build, buildPair, check, mirrorPos, fitForm, plateShape, platePrism, planCase, caseShape, lugPrint, podSolid, beadsOf, wallAt, wireZ, firmSteps, ptSeg, pack, overlaps, PRESETS }')(earcut, Clipper);
 
 // Choc V2 焊盤座標，取自 kiswitch 的 SW_Kailh_Choc_V2_1.00u.kicad_mod，刻意不用 src/ 裡的常數
 const PAD = [[0, -5.9], [5, -3.8]], ccw = ([x, y]) => [y, -x];
@@ -48,6 +48,18 @@ function hanging(m, s) {
   const c = m.cas, inside = (x, y, r) => { let v = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) v = !v; return v; };
   return s.posts.filter(q => { const xs = q.ring ? q.ring.map(p => p[0]) : q.r ? [q.x - q.r, q.x + q.r] : [q.x, q.x + q.w], ys = q.ring ? q.ring.map(p => p[1]) : q.r ? [q.y - q.r, q.y + q.r] : [q.y, q.y + q.h], x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0; let on = 0, n = 0; for (let i = .5; i < 6; i++) for (let j = .5; j < 6; j++) { const x = x0 + w * i / 6, y = y0 + h * j / 6; n++; if (!c.floor.holes.some(r => inside(c.flip ? m.W - x : x, y, r))) on++; } return on < .8 * n; }).length;
 }
+// 軌跡球模塊：用尺寸直接戳三角網格，看該空的地方空不空、該有肉的地方有沒有肉。高度多加 0.037，才不會剛好戳在兩層的交界。感測器的尺寸取自 PMW3360 資料表和模塊板的商品頁，不用 src/ 裡的常數
+function podOk(m) {
+  const c = m.cas, t = c && c.tb; if (!t) return '找不到放的地方'; const T = K.podSolid(c).tri, { e, R, zc, i } = t, S = Math.hypot, at = (a, b) => [e.cx + e.u[0] * a + e.n[0] * b, e.cy + e.u[1] * a + e.n[1] * b], cache = new Map(), full = (x, y, z) => { const k = x.toFixed(4) + '_' + y.toFixed(4); if (!cache.has(k)) cache.set(k, solidAt(T, x, y)); return cache.get(k).filter(v => v < z + .037).length % 2 === 1; }, any = (pts, zs) => pts.some(p => zs.some(z => full(...p, z))), disc = (a, b, r) => [at(a, b), ...Array.from({ length: 12 }, (_, k) => at(a + r * Math.cos(k * Math.PI / 6), b + r * Math.sin(k * Math.PI / 6)))], zs = (a, b, n = 6) => Array.from({ length: n }, (_, k) => a + (b - a) * (k + .5) / n);
+  if (!closed(T)) return '網格沒有封閉'; if (T.some(q => q.some(p => S(p[0] - e.cx, p[1] - e.cy, p[2] - zc) < R + .4))) return '球會卡到杯子'; if (Math.max(...T.map(q => Math.max(q[0][2], q[1][2], q[2][2]))) > c.D + .01) return '比殼底還低';
+  for (const b of K.beadsOf(t)) { const h = S(b.p[0] - e.cx, b.p[1] - e.cy, b.p[2] - zc); if (Math.abs(h - R - 1.5) > .01) return '陶瓷珠沒有碰到球'; const go = r => [e.cx + b.d[0] * r, e.cy + b.d[1] * r, zc + b.d[2] * r]; if (full(...go(R + 1.5)) || full(...go(R + 2.8)) || !full(...go(R + 3.5))) return '陶瓷珠的孔不對'; }
+  const lens = zc + R + 2.4, face = zc + R + 5.8, low = zc + R + 11.65, grid = (w, h) => [-1, -.5, 0, .5, 1].flatMap(a => [-1, -.5, 0, .5, 1].map(b => at(a * w, b * h))); if (low > c.D) return '感測器板太低'; if (any(grid(10.5, 14), zs(face, low))) return '感測器板放不進去'; if (any(grid(6.5, 8.5), zs(lens, face, 4))) return '鏡頭放不進去'; if (any(disc(0, 0, 8), zs(zc + R + .7, lens, 4))) return '鏡頭被擋住';
+  for (const k of [-12, 12]) { if (any([at(0, k)], zs(face - 4, face, 3))) return '感測器板的螺絲孔沒有開'; if (!disc(0, k, 1.9).filter(p => full(...p, face - .5)).length) return '感測器板的螺絲沒有地方鎖'; }
+  if (i >= 0) { const f = 12 - e.far; if (any(disc(0, f, 3), zs(zc - R, c.D, 24)) || any(disc(0, f, 5), zs(c.D - 5, c.D, 3)) || any(disc(0, f, 5.8), zs(c.D - 17, c.D - 12.1, 3))) return 'M6 調整腳穿不過去'; }
+  for (const b of e.bolts) { const w = K.wallAt(b), P = (a, n, z) => [...w.loc(a, -3 - n), z]; for (let n = 5; n < 60; n += 4) for (const [a, z] of [[0, 0], [2.8, 0], [-2.8, 0], [0, 2.8], [0, -2.8]]) if (full(...P(a, n, c.zs + z))) return 'M3 螺絲刀伸不進去'; let hold = 0; for (let k = 0; k < 12; k++) if (full(...P(2.4 * Math.cos(k * Math.PI / 6 + .1), 2.5, c.zs + 2.4 * Math.sin(k * Math.PI / 6 + .1)))) hold++; if (hold < 9) return 'M3 螺絲頭壓不住'; }
+  const inO = (x, y) => { let v = false; for (let a = 0, b = c.O.length - 1; a < c.O.length; b = a++) if ((c.O[a][1] > y) !== (c.O[b][1] > y) && x < (c.O[b][0] - c.O[a][0]) * (y - c.O[a][1]) / (c.O[b][1] - c.O[a][1]) + c.O[a][0]) v = !v; return v; }; if (T.some(q => inO(q[0][0], q[0][1]))) return '卡進底殼';
+  const q = K.caseShape(m, K.plateShape(m, 14, m.mcu.usb)), [x, y] = K.wallAt({ ...e.p, u: e.u, n: e.n }).loc(0, -1.5), W = q.parts.find(p => p.n === 'wall').tri; if (!q.parts.every(p => closed(p.tri))) return '底殼沒有封閉'; if (solidAt(W, x, y).filter(v => v < K.wireZ(c)).length % 2) return '穿線孔沒有開'; return '';
+}
 // 有轉過的鍵的配列：拇指鍵排成弧線、左右各斜 10 度的一體式、直的 2u 鍵加兩顆斜的鍵
 const turnAt = (k, a, cx, cy, dx = 0) => { const t = a * Math.PI / 180, x = k.x + k.w / 2 - cx, y = k.y + .5 - cy; return { ...k, x: cx + x * Math.cos(t) - y * Math.sin(t) - k.w / 2 + dx, y: cy + x * Math.sin(t) + y * Math.cos(t) - .5, a: +((k.a || 0) + a).toFixed(3) }; };
 const TILT = {
@@ -55,7 +67,7 @@ const TILT = {
   wing48: [0, () => K.PRESETS.ortho[1]().map(k => k.x < 6 ? turnAt(k, 10, 6, 2) : turnAt(k, -10, 6, 2, 1.2))],
   tall42: [0, () => K.PRESETS.split42[1]().map(k => { const s = k.h ? -1 : 1; return k.y < 3.1 ? k : k.l === 'Sp' || k.l === 'Ent' ? { ...k, w: 2, a: 90, x: k.x - .5 + s * .2, y: k.y + .75 } : k.l === 'Lo' || k.l === 'Hi' ? { ...k, a: s * 20, y: k.y + .3 } : { ...k, x: k.x - s * .2, y: k.y + .3 }; })],
 };
-const LAY = { ...K.PRESETS, ...TILT }, only = process.argv[2]; let boards = 0, keys = 0, cases = 0, fail = 0;
+const LAY = { ...K.PRESETS, ...TILT }, only = process.argv[2]; let boards = 0, keys = 0, cases = 0, pods = 0, fail = 0;
 const WAYS = [{ side: 'right', pos: 0, bs: 'top' }, { side: 'right', pos: 0 }, { side: 'top', pos: .5, bs: 'top' }];
 if (only && !LAY[only]) { console.log('沒有這個範例：', only, '。可用：', Object.keys(LAY).join()); process.exit(1); }
 if (only) for (const name of [only]) for (const w of WAYS) {
@@ -74,13 +86,15 @@ if (only) for (const name of [only]) for (const w of WAYS) {
       if (!mesh || !parts || Math.abs(open - .48) > .012 || wires || hang || hold) { fail++; console.log('失敗：底殼', name, link, m.mir ? '右半' : '左半或一體', JSON.stringify(w), { 網格封閉: mesh, 腳座和接口: parts, 底面鏤空: +open.toFixed(3), 接口銅線: wires || '合格', 主控固定: hold || '合格', 懸空的支撐柱: hang }); }
     }
   }
+  // 軌跡球模塊：每個能裝的位置都檢查，兩種球輪流
+  for (let at = 0, n = 1; at < n; at++) { const d = [34, 25][(at + WAYS.indexOf(w)) % 2], half = split ? (at + 1) % 2 : 0; K.planCase(ms, { on: 1, link: WAYS.indexOf(w) % 2 ? 'gx' : 'm8', side: 'back', tb: { half, d, at } }); const c = ms[half].cas; n = c.tbs ? c.tbs.length : 0; const bad = podOk(ms[half]); pods++; if (bad) { fail++; console.log('失敗：軌跡球', name, JSON.stringify(w), d, c.tbs.map(q => q.t)[at] || '', bad); } }
   if (w === WAYS[0]) { // 穩固度：太軟會自動補強，內建範例補強後都要合格
     const it = K.firmSteps((level, aid) => { K.planCase(ms, { on: 1, link: 'm8', side: 'back', level, aid }); return ms; }, m => K.plateShape(m, 14)); let r; do r = it.next(); while (!r.done);
     const hang = ms.some(m => hanging(m, K.plateShape(m, 14))); if (!r.value || r.value.bad || hang) { fail++; console.log(hang ? '失敗：支撐柱懸空' : '失敗：太軟', name, r.value && r.value.mm); } else console.log(`${name}：最軟的鍵按 3 公斤下沉 ${r.value.mm.toFixed(2)} mm，補強 ${r.value.level} 級`);
   }
 }
 else { // 大的範例先跑
-  const todo = Object.keys(LAY).sort((a, b) => LAY[b][1]().length - LAY[a][1]().length), run = n => new Promise(r => { let out = ''; const p = spawn(process.execPath, [fileURLToPath(import.meta.url), n], { stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', d => out += d); p.on('close', code => { const m = /^(\d+) 塊板，(\d+) 顆軸，(\d+) 個底殼，(\d+) 項失敗$/m.exec(out); if (m) { boards += +m[1]; keys += +m[2]; cases += +m[3]; fail += +m[4]; } if (!m || code) { if (!m) fail++; console.log(out.trim() || '失敗：' + n + ' 沒有跑完'); } r(); }); });
+  const todo = Object.keys(LAY).sort((a, b) => LAY[b][1]().length - LAY[a][1]().length), run = n => new Promise(r => { let out = ''; const p = spawn(process.execPath, [fileURLToPath(import.meta.url), n], { stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', d => out += d); p.on('close', code => { const m = /^(\d+) 塊板，(\d+) 顆軸，(\d+) 個底殼，(\d+) 個軌跡球模塊，(\d+) 項失敗$/m.exec(out); if (m) { boards += +m[1]; keys += +m[2]; cases += +m[3]; pods += +m[4]; fail += +m[5]; } if (!m || code) { if (!m) fail++; console.log(out.trim() || '失敗：' + n + ' 沒有跑完'); } r(); }); });
   await Promise.all(Array.from({ length: Math.max(1, Math.min(4, availableParallelism())) }, async () => { while (todo.length) await run(todo.shift()); }));
 }
 if (!only) { // 左右兩半各有自己的座標，可以重疊。韌體的鍵位圖把兩半畫在一起，不能疊到
@@ -95,6 +109,6 @@ if (!only) { // 匯入 KLE：寬度、斜的鍵、分離式、看不懂的文字
   const ok = one.keys.length === 5 && !one.split && at('Q').x === 1 && at('W').w === 1.5 && at('1').y === 1.5 && at('Enter').w === 2 && at('Enter').a === 90 && one.info.turned === 1 && two.split && two.keys.length === 14 && two.keys.filter(k => k.h).length === 7 && two.info.turned === 2 && two.keys.filter(k => k.l === 'Space').map(k => k.a).sort().join() === '-20,20' && !K.overlaps(two.keys.map((k, i) => ({ ...k, id: i }))).length && !bad.length;
   if (!ok) { fail++; console.log('失敗：匯入 KLE', JSON.stringify({ one, two, bad })); }
 }
-const page = read('index.html'), stale = ['core', 'tilt', 'kle', 'solid', 'form', 'case', 'strength', 'engine', 'view3d', 'page.ui'].filter(n => !page.includes(read(`src/${n}.js`)));
+const page = read('index.html'), stale = ['core', 'tilt', 'kle', 'solid', 'form', 'case', 'ball', 'strength', 'engine', 'view3d', 'page.ui'].filter(n => !page.includes(read(`src/${n}.js`)));
 if (stale.length && !only) { fail++; console.log('失敗：index.html 不是最新，請執行 node build.mjs。不一致的檔案：', stale.join()); }
-console.log(`${boards} 塊板，${keys} 顆軸，${cases} 個底殼，${fail} 項失敗`); process.exit(fail ? 1 : 0);
+console.log(`${boards} 塊板，${keys} 顆軸，${cases} 個底殼，${pods} 個軌跡球模塊，${fail} 項失敗`); process.exit(fail ? 1 : 0);
