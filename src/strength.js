@@ -117,6 +117,6 @@ function firmTwin(a, b, f) { if (a.cas.flip === b.cas.flip) return null; const p
 // 太軟就補強一級再算，最多三級：先在軟的鍵旁邊加支撐柱、中間加腳墊，再把底面加厚，最後支撐柱全部加密。每一步 yield 一次，網頁才不會卡住
 // plan(level, aid) 給出那一級的板子，shape(m, level) 給出它的形狀
 function* firmSteps(plan, shape) {
-  let best = null, aid = []; for (let level = 0; level < 4; level++) { const ms = plan(level, aid), firm = []; for (const m of ms) { if (!m.cas) return null; const twin = firm.length && firmTwin(ms[0], m, firm[0]); if (twin) { firm.push(twin); continue; } const s = shape(m, level); yield; firm.push(firmOf(m, s)); yield; } const bad = firm.reduce((n, f) => n + f.soft.length, 0), mm = Math.max(...firm.map(f => f.mm)); if (!best || bad < best.bad || (bad === best.bad && mm < best.mm - 0.1)) best = { level, aid, firm, bad, mm }; if (!bad) break; aid = [...aid, ...firm.flatMap(f => f.aid)].slice(0, 24); }
+  let best = null, aid = []; for (let step = 0; step < 6; step++) { const level = Math.min(step, 3), ms = plan(level, aid), firm = []; for (const m of ms) { if (!m.cas) return null; const twin = firm.length && firmTwin(ms[0], m, firm[0]); if (twin) { firm.push(twin); continue; } const s = shape(m, level); yield; firm.push(firmOf(m, s)); yield; } const bad = firm.reduce((n, f) => n + f.soft.length, 0), mm = Math.max(...firm.map(f => f.mm)); if (!best || bad < best.bad || (bad === best.bad && mm < best.mm - 0.1)) best = { level, aid, firm, bad, mm }; if (!bad) break; aid = [...aid, ...firm.flatMap(f => f.aid)].slice(0, 24); }
   return best;
 }

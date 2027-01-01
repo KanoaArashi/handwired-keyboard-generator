@@ -190,9 +190,9 @@ function wireSvg(m, back, only, c) {
 }
 // 接口的插座和三條銅線（最外面一層，跨在其他線上面，所以畫一圈底色）
 function linkSvg(m, f, P, one, c) {
-  const K = m.cas.link, L = LINKS[m.cas.kind], w = wallAt(K), X = p => [m.cas.flip ? m.W - p[0] : p[0], p[1]], box = (...a) => P(w.box(...a).map(X)); const o = CS.wall + .05, t = o + L.leg, e = t + L.face, rect = (col, ...a) => `<polygon points="${box(...a)}" fill="${col}" stroke="${c.ink}" stroke-width=".3"/>`; let s = rect(c.plate, -L.w, L.w, .15 - CS.wall, .15) + rect(c.plate, -L.bw, L.bw, -e, -t) + rect(c.plate, -L.bw, -L.fl - .5, -t, -o) + rect(c.plate, L.fl + .5, L.bw, -t, -o) + rect(c.cap, -L.fl, L.fl, -o - 2.9, -o) + rect(c.cap, -L.nut / 2, L.nut / 2, -e - 2, -e) + rect(c.cap, -L.pin - .8, L.pin + .8, -CS.wall, L.tail);
+  const K = m.cas.link, L = LINKS[m.cas.kind], w = wallAt(K), X = p => [m.cas.flip ? m.W - p[0] : p[0], p[1]], box = (...a) => P(w.box(...a).map(X)), o = CS.wall, e = L.long - L.back, bg = c.hole === 'none' ? '#fff' : c.hole, rect = (col, ...a) => `<polygon points="${box(...a)}" fill="${col}" stroke="${c.ink}" stroke-width=".3"/>`; let s = `<polygon points="${P(clip('and', [turn(socketGap(m.cas).ring)], [turn(m.form ? m.form.ring : frameRing(m.W, m.H, 3, 0))])[0] || [])}" fill="${bg}" stroke="${c.line}" stroke-width=".3"/>` + rect(c.cap, -L.pin - .8, L.pin + .8, L.back - .2, L.tail) + rect(c.cap, -5, 5, 6.2 - e, 1) + rect(c.cap, -L.fl, L.fl, L.back - L.th, L.back) + rect(c.cap, -L.nut / 2, L.nut / 2, -o - 2, -o) + rect(c.cap, -L.shell, L.shell, -e, 6.2 - e);
   const on = n => !one || one.id === n.id; for (const n of m.lw) s += `<g opacity="${on(n) ? 1 : .3}"><polyline points="${P(n.pts)}" fill="none" stroke="${c.plate}" stroke-width="${n.d + .5}" stroke-linejoin="round"/><polyline points="${P(n.pts)}" fill="none" stroke="${c.link}" stroke-width="${one && on(n) ? n.d + .5 : n.d}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${r3(f(n.pts[n.pts.length - 1][0]))}" cy="${r3(n.pts[n.pts.length - 1][1])}" r="${one && on(n) ? 1.7 : 1.25}" fill="${c.tin}" stroke="${c.link}" stroke-width=".4"/></g>`;
-  const q = X(w.loc(0, -(t + e) / 2)); return s + `<text x="${r3(f(q[0]))}" y="${r3(q[1] + .8)}" font-size="2.2" text-anchor="middle" fill="${c.ink}">M8</text>`;
+  const q = X(w.loc(0, 3.1 - e)); return s + `<text x="${r3(f(q[0]))}" y="${r3(q[1] + .8)}" font-size="2.2" text-anchor="middle" fill="${c.ink}">M8</text>`;
 }
 function plateSvg(m, c) {
   return laserCut(m).map((q, i) => q.t === 'circle' ? `<circle cx="${r3(q.x)}" cy="${r3(q.y)}" r="${r3(q.r)}" fill="${c.hole}" stroke="${c.ink}" stroke-width="${c.sw}"/>` : q.t === 'poly' ? `<path d="${ringD(q.ring)}" fill="${q.hole ? c.hole : c.plate}" stroke="${c.ink}" stroke-width="${c.sw}"/>` : `<rect x="${r3(q.x)}" y="${r3(q.y)}" width="${r3(q.w)}" height="${r3(q.h)}" rx="${q.r}" fill="${i ? c.hole : c.plate}" stroke="${c.ink}" stroke-width="${c.sw}"/>`).join('');
@@ -204,7 +204,7 @@ const postSvg = (p, c, f, w, dash) => p.posts.map(q => q.ring ? `<path d="${ring
 const winSvg = (p, c, f) => `<path d="${[...p.soft, ...(p.cradle ? p.cradle.slots.map(r => softRing(rectRing(r.x, r.y, r.w, r.h), 0, DI.r)) : []), ...p.pico.slot].map(r => ringD(r, f)).join('')}" fill="${c.hole}" stroke="${c.line}" stroke-width=".3"/>`;
 function printSvg(m, c) {
   const p = shapeOf(m), st = `stroke="${c.ink}" stroke-width="${c.sw}"`;
-  return edgeSvg(m, `fill="${c.plate}" ${st}`) + `<path d="${p.pico.floors.map(q => ringD(q.o)).join('')}" fill="none" stroke="${c.mut}" stroke-width=".3" stroke-dasharray="1 1"/>` + winSvg(p, c) + (p.cradle ? m.diodes.map(d => diodeSvg(d, m, c, x => x, 1)).join('') : '') + postSvg(p, { ...c, mut: c.line }, x => x, .4, ' ')
+  return (p.ring ? `<path d="${ringD(p.ring)}" fill="${c.plate}" ${st}/>` : edgeSvg(m, `fill="${c.plate}" ${st}`)) + `<path d="${p.pico.floors.map(q => ringD(q.o)).join('')}" fill="none" stroke="${c.mut}" stroke-width=".3" stroke-dasharray="1 1"/>` + winSvg(p, c) + (p.cradle ? m.diodes.map(d => diodeSvg(d, m, c, x => x, 1)).join('') : '') + postSvg(p, { ...c, mut: c.line }, x => x, .4, ' ')
     + [...p.holes, ...p.thru].map(h => h.r ? `<circle cx="${r3(h.x)}" cy="${r3(h.y)}" r="${r3(h.r)}" fill="${c.hole}" ${st}/>` : h.a ? `<path d="${ringD(sqRing(h.x + h.w / 2, h.y + h.h / 2, h.w, h.h, h.a))}" fill="${c.hole}" ${st}/>` : `<rect x="${r3(h.x)}" y="${r3(h.y)}" width="${r3(h.w)}" height="${r3(h.h)}" fill="${c.hole}" ${st}/>`).join('');
 }
 const printing = () => S.set.make === 'print', half = i => isSplit() ? ['左半', '右半'][i] : '定位板';
@@ -214,7 +214,9 @@ const V = { plate: 'var(--plate)', cap: 'var(--cap)', line: 'var(--line)', ink: 
 const F = { plate: '#fff', cap: '#fff', line: '#999', ink: '#111', mut: '#777', row: '#b34d12', col: '#1257a6', hole: 'none', use: '#b00020', tin: '#fff', key: '#7a5a10', enc: '#8a2b7a', link: '#0b6b3a', dio: '#e08a2e', sw: .1 };
 const skin = c => S.set.look === 'cu' ? { ...c, col: c.row, key: c.row, enc: c.row, link: c.row } : c;
 const file = (w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${r3(w)}mm" height="${r3(h)}mm" viewBox="0 0 ${r3(w)} ${r3(h)}" font-family="sans-serif">${body}</svg>`;
-const outWire = () => { const e = M.lw && M.lw.length ? 12 : 0; return file(M.W + 2 * e, M.H + 12 + 2 * e, `<g transform="translate(${e} ${e})">` + wireSvg(M, S.set.view === 'back', null, skin(F)) + `<path d="M5 ${r3(M.H + 4)}v4m0-2h50m0-2v4" stroke="#111" stroke-width=".3" fill="none"/><text x="58" y="${r3(M.H + 7)}" font-size="3.2">這段量起來必須是 50 mm，否則列印比例錯誤。${S.set.view === 'back' ? '背面視角' : '正面視角'}　${label()}</text><text x="58" y="${r3(M.H + 11)}" font-size="3.2">紅叉是三腳軸的第三支腳，剪到和軸體底部齊平，不是剪線。</text></g>`); };
+// 插座凸出板子的那一邊，圖要多留多少
+const linkPad = (back, e) => { if (!M.lw || !M.lw.length) return [e, e, e, e]; const K = M.cas.link, L = LINKS[M.cas.kind], o = [0, 0, 0, 0]; for (const t of [7, -7]) { const q = wallAt(K).loc(t, L.back - L.long), x0 = M.cas.flip ? M.W - q[0] : q[0], x = back ? M.W - x0 : x0; o[0] = Math.max(o[0], -x); o[1] = Math.max(o[1], -q[1]); o[2] = Math.max(o[2], x - M.W); o[3] = Math.max(o[3], q[1] - M.H); } return o.map(v => Math.max(e, Math.ceil(v + 1))); };
+const outWire = () => { const e = linkPad(S.set.view === 'back', 0); return file(M.W + e[0] + e[2], M.H + 12 + e[1] + e[3], `<g transform="translate(${e[0]} ${e[1]})">` + wireSvg(M, S.set.view === 'back', null, skin(F)) + `<path d="M5 ${r3(M.H + 4)}v4m0-2h50m0-2v4" stroke="#111" stroke-width=".3" fill="none"/><text x="58" y="${r3(M.H + 7)}" font-size="3.2">這段量起來必須是 50 mm，否則列印比例錯誤。${S.set.view === 'back' ? '背面視角' : '正面視角'}　${label()}</text><text x="58" y="${r3(M.H + 11)}" font-size="3.2">紅叉是三腳軸的第三支腳，剪到和軸體底部齊平，不是剪線。</text></g>`); };
 
 // 排列頁裡的定位板：外框、尺寸線、主控、二極體、螺絲孔。單位是 u
 function plan(p, i) {
@@ -246,7 +248,7 @@ function fitView(key, t) {
 }
 // 定位板頁與走線頁的視野，以按鍵區左上角為原點記錄
 function zoomBox() {
-  if (drag?.part) return; const edge = S.tab === 3 && M.lw && M.lw.length ? 13 : 2, X = dispX(M), Y = M.block.y, key = `${S.tab}|${cur()}|${mirror()}`, b = fitView(key, [-edge - X, -edge - Y, M.W + 2 * edge, M.H + 2 * edge]), k = S.tab === 3 ? Z.k : 1;
+  if (drag?.part) return; const e = S.tab === 3 ? linkPad(mirror(), 2) : [2, 2, 2, 2], X = dispX(M), Y = M.block.y, key = `${S.tab}|${cur()}|${mirror()}`, b = fitView(key, [-e[0] - X, -e[1] - Y, M.W + e[0] + e[2], M.H + e[1] + e[3]]), k = S.tab === 3 ? Z.k : 1;
   if (Z.ref?.key === key) { Z.x += X - Z.ref.X; Z.y += Y - Z.ref.Y; } Z.ref = { key, X, Y };
   const w = b[2] / k, h = b[3] / k, x = b[0] + X, y = b[1] + Y, cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   if (k <= 1) { Z.x = x + b[2] / 2; Z.y = y + b[3] / 2; }
@@ -445,7 +447,7 @@ let bare = false, dims = true, t3d = 0;
 // 外殼的長寬高，寫成一行字
 function sizeText() {
   const c = MS[0].cas && S.set.show3 !== 'nocase' ? MS[0].cas : null, n = c ? '外殼' : '定位板', one = MS.map(m => View3D.sizeOf(m, S.set.show3).map(v => v.toFixed(1))), same = one.length < 2 || one[0].join() === one[1].join(), say = ([l, h, w]) => `長 <b>${l}</b> × 寬 <b>${w}</b> × 高 <b>${h}</b> mm`, cap = View3D.CAP.lift + View3D.CAP.h;
-  const t = [same ? `${n}尺寸${one.length > 1 ? '（每一半）' : ''}：${say(one[0])}。` : `${n}尺寸：左半${say(one[0])}，右半${say(one[1])}。`]; if (c) t.push(`平放時連鍵帽和軟墊總高 ${(c.D + CS.pad + cap).toFixed(1)} mm${c.link ? `，${LINKS[c.kind].name}另外凸出約 ${Math.round(LINKS[c.kind].long)} mm` : ''}。`); else t.push('高度算到支撐柱的底。'); return t.join('');
+  const t = [same ? `${n}尺寸${one.length > 1 ? '（每一半）' : ''}：${say(one[0])}。` : `${n}尺寸：左半${say(one[0])}，右半${say(one[1])}。`]; if (c) t.push(`平放時連鍵帽和軟墊總高 ${(c.D + CS.pad + cap).toFixed(1)} mm${c.link ? `，${LINKS[c.kind].name}從側面凸出約 ${plugOut(c)} mm` : ''}。`); else t.push('高度算到支撐柱的底。'); return t.join('');
 }
 function draw3(msg) {
   const er = ovl() || MS.flatMap((m, i) => m.errors.length ? [(isSplit() ? half(i) + '：' : '') + m.errors.join(' ')] : []).join(' '); $('symn').hidden = true; $('bare').setAttribute('aria-pressed', bare); $('dims').setAttribute('aria-pressed', dims); $('size3').innerHTML = er ? '' : sizeText(); $('c3').hidden = !!er; $('s7').disabled = !!er;
@@ -459,7 +461,7 @@ function draw3(msg) {
 function caseInfo() {
   const c = M && !M.errors.length && M.cas, one = !isSplit(); $('casebar').hidden = S.set.bcase !== '1'; for (const e of document.querySelectorAll('.cs2')) e.hidden = one; $('feetl').hidden = one || !(c && c.opts.length > 1); if (S.op !== 'case') return;
   if (S.set.bcase !== '1') { $('caset').textContent = '不產生底殼。定位板的支撐柱要立在平面上。'; return; } if (!c) { $('caset').textContent = ''; return; }
-  const deg = +S.set.tilt, lo = Math.max(...MS.filter(m => m.cas).map(m => minTilt(m.cas))), up = c.ears.length && deg >= lo, L = up ? MS.flatMap(m => legsOf(m.cas, deg)) : [], t = [`底殼高 ${c.D.toFixed(1)} mm（不含腳）。`, c.link ? '接口區塊是另外一個零件，三條線焊好才從外面套上去。' : '', firmText()];
+  const deg = +S.set.tilt, lo = Math.max(...MS.filter(m => m.cas).map(m => minTilt(m.cas))), up = c.ears.length && deg >= lo, L = up ? MS.flatMap(m => legsOf(m.cas, deg)) : [], t = [`底殼高 ${c.D.toFixed(1)} mm（不含腳）。`, c.link ? 'M8 插座焊好線，跟著定位板一起從上面放進側壁的槽，螺帽在外面鎖。' : '', firmText()];
   const spot = c.opts.map(p => [...new Set(p.q.map(q => lugSide(q, c)))].join('＋')); $('feet').innerHTML = spot.map((t, i) => `<option value="${i}">${i ? '' : '最穩：'}${t}${spot.indexOf(t) < i ? `（${spot.slice(0, i + 1).filter(q => q === t).length}）` : ''}</option>`).join(''); $('feet').value = String(c.at || 0);
   t.push(`底下 ${c.pads.length + c.flat.length} 個圓槽貼橡膠墊${one ? '' : '，不裝腳座就能平放'}。`);
   if (!one && c.ears.length) t.push(up ? `墊高 ${deg}°：每一半在側壁鎖兩個腳座，裝螺桿長 ${Math.max(...L.map(q => q.bolt))} mm 的 M6 調整腳。後腳伸出 ${L[0].p.toFixed(0)} mm，前腳 ${L[1].p.toFixed(0)} mm。角度可以隨時轉螺桿改，不用重印。` : deg ? `這個尺寸裝上調整腳後最低 ${Math.ceil(lo)}°，現在以平放顯示。` : '現在以平放顯示。'); if (c.at) t.push('腳座換了位置，底殼要重新存檔；定位板不用。'); $('caset').textContent = [...t, ...c.notes].join('');
