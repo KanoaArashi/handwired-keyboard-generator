@@ -512,6 +512,7 @@ function route(keys, opt = {}) {
 // ---- 左右對稱 ----
 // 找出左半鏡射後和右半最吻合的軸：右半的鍵 x' = axis - (x + w)。hit 是吻合的鍵數，box 是兩半共用的外框
 function mirrorFit(L, R) {
+  if (!L.length || !R.length) return { axis: 0, hit: 0, same: false, box: [{ x: 0, y: 0, w: 0, h: 0 }, { x: 0, y: 0, w: 0, h: 0 }] };
   const near = (a, b) => Math.abs(a - b) < 0.011, tally = c => L.filter(a => R.some(b => isEnc(a) === isEnc(b) && near(a.w, b.w) && near(a.y, b.y) && near(c - a.x - a.w, b.x) && (!a.a && !b.a || near(angOf((a.a || 0) + (b.a || 0)) % (a.w === 1 ? 90 : 180), 0)))).length;
   const span = (ks, f) => [Math.min(...ks.map(k => f(k)[0])), Math.max(...ks.map(k => f(k)[1]))], own = k => { const q = spanOf(k); return [q[0], q[2]]; }, l = span(L, own), r = span(R, own);
   let best = null;
@@ -753,7 +754,7 @@ function firmware(ms, name, opt) {
     usb: { vid: '0xFEED', pid: '0x0001', device_version: '1.0.0' }, features: { bootmagic: true, extrakey: true, nkro: true },
     diode_direction: 'COL2ROW', matrix_pins: { cols: colPins(ms[0]), rows: pins(ms[0], 'row', R) } };
   if (split) j.split = { enabled: true, serial: { driver: 'vendor', pin: 'GP' + B.serial }, matrix_pins: { right: { cols: colPins(ms[1]), rows: pins(ms[1], 'row', R) } } };
-  if (E) { j.features.encoder = true; j.features.encoder_map = true; j.encoder = { rotary: rotary(ms[0]) }; if (split && ms[1].encs.length) j.split.encoder = { right: { rotary: rotary(ms[1]) } }; }
+  if (E) { j.features.encoder = true; j.features.encoder_map = true; if (ms[0].encs.length) j.encoder = { rotary: rotary(ms[0]) }; if (split && ms[1].encs.length) j.split.encoder = { right: { rotary: rotary(ms[1]) } }; }
   // 只輸出用得到的圖層：有設定內容，或有鍵會切過去
   const every = [...all.map(a => a.k)].flatMap(k => Array.from({ length: LAYERS }, (_, L) => (isEnc(k) ? ['c', 'tl', 'tr'] : ['c']).map(s => [L, codeOf(k, L, s)])).flat());
   const nL = 1 + Math.max(0, ...every.filter(q => q[1] !== TR).map(q => q[0]), ...every.map(q => +(/^(?:MO|TG|OSL|LT)\((\d)/.exec(q[1]) || [0, 0])[1])), layers = Array.from({ length: nL }, (_, L) => L);
@@ -762,6 +763,7 @@ function firmware(ms, name, opt) {
   let h = '#pragma once\n';
   if (split) h += '\n// 左右由快閃記憶體記錄。首次燒錄：左半 qmk flash -bl uf2-split-left，右半 -bl uf2-split-right\n#define EE_HANDS\n';
   if (split && E && !ms[1].encs.length) h += '\n// 只有左半有旋鈕\n#define NUM_ENCODERS_RIGHT 0\n'; // 右半給空陣列時 QMK 會編譯失敗
+  if (split && E && !ms[0].encs.length) h += '\n// 只有右半有旋鈕\n#define NUM_ENCODERS_LEFT 0\n'; // 左半給空陣列時 QMK 會編譯失敗
   const ball = ms[0].ball || B.ball;
   if (opt.ball) h += `\n// 軌跡球預留（SPI0）。裝上感測器並在 rules.mk 啟用驅動後才會用到\n#define SPI_DRIVER SPID0\n#define SPI_SCK_PIN GP${ball.SCK}\n#define SPI_MOSI_PIN GP${ball.MOSI}\n#define SPI_MISO_PIN GP${ball.MISO}\n#define POINTING_DEVICE_CS_PIN GP${ball.CS}\n`;
   const km = { version: 1, keyboard: 'handwired/' + name, keymap: 'default', layout: 'LAYOUT', layers: layers.map(L => all.map(a => codeOf(a.k, L))) };
@@ -813,7 +815,7 @@ function zip(files, when = new Date(), small = {}) {
 }
 // 立體檔很大，瀏覽器會壓縮就先壓縮
 async function zipSmall(files) {
-  const small = {}; if (typeof CompressionStream === 'function') try { for (const [p, t] of Object.entries(files)) if (t instanceof Uint8Array) small[p] = new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); } catch (e) { return zip(files); }
+  const small = {}; if (typeof CompressionStream === 'function') try { await Promise.all(Object.entries(files).map(async ([p, t]) => { if (t instanceof Uint8Array) small[p] = new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); })); } catch (e) { return zip(files); }
   return zip(files, new Date(), small);
 }
 const csvq = v => { v = String(v); if (/^[=+\-@]/.test(v) && !/^-?\d/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };

@@ -2,7 +2,7 @@ const mean = a => a.reduce((p, q) => p + q, 0) / a.length;
 // ---- 貼合外框與仿生鏤空 ----
 // 多邊形的聯集、交集、縮放用 Clipper（Angus Johnson，Boost Software License 1.0）。座標單位 mm，內部放大一萬倍取整數
 const CL = ClipperLib, SCL = 1e4, PM = { rim: 5, strut: 3, cell: 330, snug: 7.5,  screw: 3.4, span: 62 };
-const toC = r => r.map(([x, y]) => ({ X: Math.round(x * SCL), Y: Math.round(y * SCL) })), fromC = r => r.map(p => [p.X / SCL, p.Y / SCL]);
+const toC = r => { const n = r.length, out = new Array(n); for (let i = 0; i < n; i++) out[i] = { X: Math.round(r[i][0] * SCL), Y: Math.round(r[i][1] * SCL) }; return out; }, fromC = r => { const n = r.length, out = new Array(n); for (let i = 0; i < n; i++) out[i] = [r[i].X / SCL, r[i].Y / SCL]; return out; };
 function clip(op, A, B = []) { const c = new CL.Clipper(4), out = new CL.Paths(); if (A.length) c.AddPaths(A.map(toC), 0, true); if (B.length) c.AddPaths(B.map(toC), 1, true); c.Execute({ or: 1, and: 0, not: 2 }[op], out, 1, 1); return out.map(fromC); }
 function offset(P, d, tol = 0.012) { if (!P.length) return []; const o = new CL.ClipperOffset(2, tol * SCL), out = new CL.Paths(); o.AddPaths(P.map(toC), 1, CL.EndType.etClosedPolygon); o.Execute(out, d * SCL); return out.map(fromC); }
 const areaOf = P => P.reduce((s, r) => s + area2(r) / 2, 0), openP = (P, r, tol) => offset(offset(P, -r, tol), r, tol), closeP = (P, r, tol) => offset(offset(P, r, tol), -r, tol), rr = r => rectRing(r.x, r.y, r.w, r.h);
@@ -99,7 +99,9 @@ const reflex = (q, v) => { const i = q.indexOf(v), a = q[(i + q.length - 1) % q.
 function hull(p) { const s = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]), X = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), run = l => { const h = []; for (const q of l) { while (h.length > 1 && X(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; }; return [...run(s), ...run(s.reverse())]; }
 function pebble(p, draft) {
   const A = area2(p) / 2; if (A < 20) return []; if (draft) return [blur(along0(p, 40), 6)]; // 拖曳途中只揉順，放開後才磨圓
-  let O = null; for (const r of [9, 7.5, 6, 5, 4, 3, 2.2, 1.5]) { if (Math.PI * r * r > A * 1.05) continue; const o = openP([p], r, 0.05).filter(q => area2(q) > 40); if (areaOf(o) > 0.91 * A) { O = o; break; } } if (!O) O = openP([p], 1.2).filter(q => area2(q) > 40);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < p.length; i++) { const x = p[i][0], y = p[i][1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const rMax = Math.min(x1 - x0, y1 - y0) / 2;
+  let O = null; for (const r of [9, 7.5, 6, 5, 4, 3, 2.2, 1.5]) { if (r > rMax + 0.05 || Math.PI * r * r > A * 1.05) continue; const o = openP([p], r, 0.05).filter(q => area2(q) > 40); if (areaOf(o) > 0.91 * A) { O = o; break; } } if (!O) O = openP([p], 1.2).filter(q => area2(q) > 40);
   return O.flatMap(o => { // 直邊揉成弧線，再裁回原本的細胞裡，骨架不會變細
     const L = o.reduce((s, q, i) => s + Math.hypot(q[0] - o[(i + 1) % o.length][0], q[1] - o[(i + 1) % o.length][1]), 0), n = Math.max(24, Math.round(L / 0.9)); let r = along0(o, n); const it = Math.round(Math.min(40, (n / 14) ** 2 * 1.2)); r = blur(r, it);
     return openP(clip('and', [r], [o]), 1.6, 0.03).filter(q => area2(q) > 40).map(q => tidy(area2(q) > 0.9995 * area2(hull(q)) ? q : closeP([thin(q, 0.004)], 2, 0.03)[0])); }); // 本來就是凸的不必再揉
@@ -114,6 +116,6 @@ const softClip = (wins, inner) => clip('and', wins.map(w => turn(w)), inner).fil
 function fitForm(ms, look) {
   for (const m of ms) { m.look = look; delete m.form; } if ((!look.fit && !look.bio) || ms.some(m => m.errors.length)) return;
   const k = look.bio ? { close: 18, round: 8.5, flow: 8 } : { close: 12, round: 6, flow: 5 }, two = ms.length > 1 && mirrored(ms[0], ms[1], false), put = (m, ring, sc, rim, nt, flip) => { m.form = { ring, rim, flip, nt }; m.cut = m.cut.filter(c => !c.screw).map((c, i) => i ? c : { t: 'poly', ring, x: 0, y: 0, w: m.W, h: m.H, r: 0 }).concat(sc.map(([x, y]) => ({ t: 'circle', x, y, r: 1.1, screw: true }))); };
-  const go = (g, fl) => { const m = g[0], C = look.fit ? g.flatMap((q, i) => contentOf(q, fl[i])) : [[0, 0, m.W, m.H]], ring = outlineOf(C, m.W, m.H, k), u = usbRoom({ ...m, form: { ring }, cut: m.cut.filter(c => !c.screw) }, m.mcu.usb), nt = u && u.cut ? rr(swapR(u.side, { x: u.x0 - 4, y: u.up ? -9 : u.y - 4, w: u.x1 - u.x0 + 8, h: u.up ? u.y + 13 : 999 })) : null; return [ring, screwsOf(ring, g, fl, m.W, m.H, nt, g.length > 1 && !two), rimOf(ring, m.W), nt]; };
+  const go = (g, fl) => { const m = g[0], C = look.fit ? g.flatMap((q, i) => contentOf(q, fl[i])) : [[0, 0, m.W, m.H]], ring = outlineOf(C, m.W, m.H, k), u = usbRoom({ ...m, form: { ring }, cut: m.cut.filter(c => !c.screw) }, m.mcu.usb), nt = u && u.cut ? rr(swapR(u.side, { x: u.x0 - 4, y: u.up ? -9 : u.y - 4, w: u.x1 - u.x0 + 8, h: u.up ? u.y + 13 : 999 })) : null; return [ring, screwsOf(ring, g, fl, m.W, m.H, nt, g.length > 1 && !two), look.draft ? [] : rimOf(ring, m.W), nt]; };
   if (two) { const [r, s, a, nt] = go(ms, [false, true]), W = ms[0].W; put(ms[0], r, s, a, nt, false); put(ms[1], flipX([r], W)[0], s.map(([x, y]) => [r3(W - x), y]), a.map(([x, y, dx, dy, l]) => [W - x, y, -dx, dy, l]), nt && flipX([nt], W)[0], true); } else for (const m of ms) put(m, ...(m.even ? go([m, m], [false, true]) : go([m], [false])), false);
 }

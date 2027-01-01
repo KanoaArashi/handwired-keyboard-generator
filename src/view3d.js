@@ -97,7 +97,7 @@ const View3D = (() => {
     if (lead.pos.length) mesh(fromOut(lead), mats.tin); many(lay(cyl(.7, -1.66, -.2, 20)), mats.slug, body); many(lay(cyl(.7, .2, 1.66, 20)), mats.slug, body); many(lay(cyl(.3, -.2, .2, 8)), mats.dark, body); many(lay(cyl(.935, -.32, .32, 24)), mats.band, band.map(([x, y, z, r]) => [x - Math.sin(r) * .1, y, z - Math.cos(r) * .1, r])); const gl = many(tubeG, mats.glass, body); if (gl) { gl.castShadow = false; gl.renderOrder = 2; }
     // 旋鈕：EC11 本體在板背，旋鈕帽在正面
     for (const k of m.encs) { const r = knobR(k), K = new T3.Group(); K.position.set(k.X, 0, k.Y); g.add(K); const a = (geom, mat) => { const q = new T3.Mesh(geom, mat); q.castShadow = q.receiveShadow = true; K.add(q); };
-      a(cube(-6, 6, -8.2, -LIP, -6, 6), mats.silver); a(cyl(3.5, -LIP, 4, 24), mats.gold); a(cyl(5.5, 0, 2, 6), mats.gold); const kn = []; for (let i = 0; i < 180; i++) kn.push(0); a(knurl(r, 3, 13.5), mats.knob); a(cyl(r - .9, 13.5, 13.9, 48, r - 1.2), mats.knob); a(cube(-.35, .35, 13.86, 13.96, -r + 1.6, -r * .45), mats.dark); }
+      a(cube(-6, 6, -8.2, -LIP, -6, 6), mats.silver); a(cyl(3.5, -LIP, 4, 24), mats.gold); a(cyl(5.5, 0, 2, 6), mats.gold); a(knurl(r, 3, 13.5), mats.knob); a(cyl(r - .9, 13.5, 13.9, 48, r - 1.2), mats.knob); a(cube(-.35, .35, 13.86, 13.96, -r + 1.6, -r * .45), mats.dark); }
     { const e = m.joints.filter(j => j.net[0] === 'E' && !j.mcu && m.encs.some(k => Math.hypot(j.x - k.X, j.y - k.Y) < 9)).map(j => [j.x, 0, j.y]); many(cyl(d / 2, -8.9, -T - d / 2, 12), mats.wire, e); many(cube(-.45, .45, -9.6, -7.6, -.2, .2), mats.silver, e.map(p => [p[0] + d / 2 + .3, 0, p[2]])); } // 旋鈕接腳在本體後方，線尾往後彎過去
     g.userData.plate = g.children.slice(n0); return g;
   }
@@ -186,7 +186,7 @@ const View3D = (() => {
       const unit = 2 * cam.position.length() * Math.tan(cam.fov * Math.PI / 360) / cv.clientHeight;
       if (pts.size >= 2) { const [a, b] = [...pts.values()], L = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (last) { look.zoom = clamp(look.zoom * L / last.L, .6, 9); look.px -= (c[0] - last.c[0]) * unit; look.py += (c[1] - last.c[1]) * unit; } last = { L, c }; }
       else if (e.buttons & 2 || e.shiftKey) { look.px -= dx * unit; look.py += dy * unit; }
-      else { look.az -= dx * .008 * (look.el < -1.2 ? 1 : 1); look.el = clamp(look.el + dy * .008, -1.5, 1.5); } draw(); });
+      else { look.az -= dx * .008; look.el = clamp(look.el + dy * .008, -1.5, 1.5); } draw(); });
     const off = e => { pts.delete(e.pointerId); last = null; }; cv.addEventListener('pointerup', off); cv.addEventListener('pointercancel', off); cv.addEventListener('contextmenu', e => e.preventDefault()); cv.addEventListener('pointerleave', () => { hot = false; });
     cv.addEventListener('wheel', e => { if (!hot && !e.ctrlKey) return; e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12); }, { passive: false }); new ResizeObserver(draw).observe(cv);
   }

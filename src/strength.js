@@ -38,15 +38,66 @@ function strength(m, s) {
   // 柱子：上下兩頭之間的錯動和相對轉動
   const pts = q => { const r = q.ring; if (q.r) return [q.x, q.y, 2 * q.r * 0.9, 2 * q.r * 0.9]; if (!r) return [q.x + q.w / 2, q.y + q.h / 2, q.w, q.h]; const a = r.map(p => p[0]), b = r.map(p => p[1]); return [mean(a), mean(b), Math.max(...a) - Math.min(...a), Math.max(...b) - Math.min(...b)]; }, H = c.F - THICK, zm = (c.F + THICK) / 2, col = (x, y, w, b) => { const [i, j, u, v] = cellAt(x, y), L = el.L(u, v), fs = [el.Nx(u, v), el.Ny(u, v)]; for (const k of [0, 1]) { const I = (k ? w * b ** 3 : b * w ** 3) / 12 * MAT.post, G = MAT.E / 2.7 * w * b * 0.83 * MAT.post, ks = 1 / (H ** 3 / (12 * MAT.E * I) + H / G), s1 = [], s2 = []; for (const [l, sg, z] of [[1, 1, THICK / 2], [0, -1, z0]]) { const D = bend(i, j, l), R = flat(i, j, l); L.forEach((q, e) => s1.push([R[e * 2 + k], sg * q])); D.forEach((d, e) => { s1.push([d, -sg * (zm - z) * fs[k][e]]); s2.push([d, sg * fs[k][e]]); }); } link(s1, ks); link(s2, MAT.E * I / H); } };
   const posts = s.posts.map(q => { const [x, y, w, b] = pts(q); return { x: fl ? W - x : x, y, w, b, screw: !!q.r }; }); for (const q of posts) { col(q.x, q.y, q.w, q.b); if (q.screw) link([...at(q.x, q.y, 1), ...at(q.x, q.y, 0, -1)], MAT.E * q.w * q.b / H); }
-  // 帶狀矩陣分解
-  for (let i = 0; i < n; i++) { const ri = i * B + B - 1 - i, lo = Math.max(0, i - B + 1); for (let j = lo; j <= i; j++) { const rj = j * B + B - 1 - j, l0 = Math.max(lo, j - B + 1); let v = K[ri + j]; for (let k = l0; k < j; k++) v -= K[ri + k] * K[rj + k]; if (j < i) K[ri + j] = v / K[rj + j]; else K[ri + i] = Math.sqrt(Math.max(v, 1e-12)); } }
-  const solve = v => { const b = new Float64Array(n); let first = n; for (const [i, q] of v) { b[i] += q; first = Math.min(first, i); } for (let i = first; i < n; i++) { const r = i * B + B - 1 - i, lo = Math.max(first, i - B + 1); let t = b[i]; for (let k = lo; k < i; k++) t -= K[r + k] * b[k]; b[i] = t / K[r + i]; } for (let i = n - 1; i >= 0; i--) { const r = i * B + B - 1 - i, lo = Math.max(0, i - B + 1), t = b[i] /= K[r + i]; for (let k = lo; k < i; k++) b[k] -= K[r + k] * t; } return b; };
+  // 帶狀矩陣分解（記錄每列第一個非零位置，內圈四路展開）
+  const firstNZ = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const ri = i * B + B - 1 - i, lo = Math.max(0, i - B + 1);
+    let f = lo; while (f < i && K[ri + f] === 0) f++; firstNZ[i] = f;
+    for (let j = f; j <= i; j++) {
+      const rj = j * B + B - 1 - j, l0 = Math.max(f, firstNZ[j]);
+      let v0 = K[ri + j], v1 = 0, v2 = 0, v3 = 0, k = l0, lim = j - 3;
+      for (; k < lim; k += 4) { v0 -= K[ri + k] * K[rj + k]; v1 -= K[ri + k + 1] * K[rj + k + 1]; v2 -= K[ri + k + 2] * K[rj + k + 2]; v3 -= K[ri + k + 3] * K[rj + k + 3]; }
+      let v = v0 + v1 + v2 + v3;
+      for (; k < j; k++) v -= K[ri + k] * K[rj + k];
+      if (j < i) K[ri + j] = v / K[rj + j]; else K[ri + i] = Math.sqrt(Math.max(v, 1e-12));
+    }
+  }
   const keys = [...m.keys, ...m.encs].map(k => [fl ? W - k.X : k.X, k.Y]), sup = [...c.pads.map(p => ({ k: 'pad', v: at(p[0], p[1], 0) })), ...c.flat.map(p => ({ k: 'flat', v: at(p[0], p[1], 0) })), ...c.ears.map(e => ({ k: 'ear', v: [-3, -2, -1, 0, 1, 2, 3].flatMap(k => { const p = T.pt(e.s + k * (e.b + 4) / 3), x = p.x - p.n[0] * 3, y = p.y - p.n[1] * 3; return at(x, y, 0, 1 / 7, e.x - x, e.y - y); }) }))];
-  const con = posts.filter(p => !p.screw).map(p => ({ k: 'post', v: [...at(p.x, p.y, 1), ...at(p.x, p.y, 0, -1)] })), kv = keys.map(k => ({ k: 'key', v: [[8, 0], [-8, 0], [0, 8], [0, -8]].flatMap(d => at(k[0] + d[0], k[1] + d[1], 1, 0.25)) })), V = [...sup, ...con, ...kv], ns = sup.length, nc = con.length, U = V.map(q => solve(q.v)), G = V.map(a => U.map(u => a.v.reduce((t, [i, q]) => t + q * u[i], 0)));
+  const con = posts.filter(p => !p.screw).map(p => ({ k: 'post', v: [...at(p.x, p.y, 1), ...at(p.x, p.y, 0, -1)] })), kv = keys.map(k => ({ k: 'key', v: [[8, 0], [-8, 0], [0, 8], [0, -8]].flatMap(d => at(k[0] + d[0], k[1] + d[1], 1, 0.25)) })), V = [...sup, ...con, ...kv], ns = sup.length, nc = con.length, Mv = V.length;
+  // G = V^T K^-1 V = (L^-1 V)^T (L^-1 V)：只需要前向代換，每 8 個向量一批減少讀取 K 的次數
+  const Y = new Array(Mv), yFirst = new Int32Array(Mv);
+  for (let m0 = 0; m0 < Mv; m0 += 8) {
+    const cnt = Math.min(8, Mv - m0); let start = n;
+    for (let u = 0; u < cnt; u++) { const b = Y[m0 + u] = new Float64Array(n); let f = n; for (const [idx, q] of V[m0 + u].v) { b[idx] += q; if (idx < f) f = idx; } yFirst[m0 + u] = f; if (f < start) start = f; }
+    if (cnt === 8) {
+      const b0 = Y[m0], b1 = Y[m0 + 1], b2 = Y[m0 + 2], b3 = Y[m0 + 3], b4 = Y[m0 + 4], b5 = Y[m0 + 5], b6 = Y[m0 + 6], b7 = Y[m0 + 7];
+      for (let i = start; i < n; i++) {
+        const r = i * B + B - 1 - i, lo = Math.max(start, firstNZ[i]), invD = 1 / K[r + i];
+        let t0 = b0[i], t1 = b1[i], t2 = b2[i], t3 = b3[i], t4 = b4[i], t5 = b5[i], t6 = b6[i], t7 = b7[i];
+        for (let k = lo; k < i; k++) { const kv = K[r + k]; t0 -= kv * b0[k]; t1 -= kv * b1[k]; t2 -= kv * b2[k]; t3 -= kv * b3[k]; t4 -= kv * b4[k]; t5 -= kv * b5[k]; t6 -= kv * b6[k]; t7 -= kv * b7[k]; }
+        b0[i] = t0 * invD; b1[i] = t1 * invD; b2[i] = t2 * invD; b3[i] = t3 * invD; b4[i] = t4 * invD; b5[i] = t5 * invD; b6[i] = t6 * invD; b7[i] = t7 * invD;
+      }
+    } else {
+      for (let u = 0; u < cnt; u++) { const b = Y[m0 + u], f = yFirst[m0 + u]; for (let i = f; i < n; i++) { const r = i * B + B - 1 - i, lo = Math.max(f, firstNZ[i]); let t = b[i]; for (let k = lo; k < i; k++) t -= K[r + k] * b[k]; b[i] = t / K[r + i]; } }
+    }
+  }
+  const G = Array.from({ length: Mv }, () => new Float64Array(Mv));
+  for (let a = 0; a < Mv; a++) {
+    const ya = Y[a], fa = yFirst[a];
+    for (let b = a; b < Mv; b++) {
+      const yb = Y[b], lo = fa > yFirst[b] ? fa : yFirst[b]; let s0 = 0, s1 = 0, s2 = 0, s3 = 0, k = lo, lim = n - 3;
+      for (; k < lim; k += 4) { s0 += ya[k] * yb[k]; s1 += ya[k + 1] * yb[k + 1]; s2 += ya[k + 2] * yb[k + 2]; s3 += ya[k + 3] * yb[k + 3]; }
+      let s = s0 + s1 + s2 + s3; for (; k < n; k++) s += ya[k] * yb[k];
+      G[a][b] = G[b][a] = s;
+    }
+  }
   for (let i = 0; i < ns + nc; i++) G[i][i] += i < ns ? 1e-5 : 1e-4;
   // 按下第 q 個（V 的編號）時，柱子哪些壓著、哪些離開，反覆算到不變
-  const press = (q, F, S0) => { let on = [...S0, ...con.map((_, i) => ns + i)], lam = [], w = 0; for (let it = 0; it < 12; it++) { const N = on.length, A = on.map((a, i) => [...on.map(b => G[a][b]), G[a][q] * F]); for (let i = 0; i < N; i++) for (let k = i + 1; k < N; k++) { const f = A[k][i] / A[i][i]; if (f) for (let j = i; j <= N; j++) A[k][j] -= f * A[i][j]; } lam = new Float64Array(N); for (let i = N - 1; i >= 0; i--) { let t = A[i][N]; for (let j = i + 1; j < N; j++) t -= A[i][j] * lam[j]; lam[i] = t / A[i][i]; }
-      const next = on.filter((a, i) => a < ns || lam[i] > 0), off = con.map((_, i) => ns + i).filter(a => !on.includes(a) && G[a][q] * F - on.reduce((t, b, i) => t + G[a][b] * lam[i], 0) > 1e-3); w = G[q][q] * F - on.reduce((t, b, i) => t + G[q][b] * lam[i], 0); if (next.length === on.length && !off.length) break; on = [...next, ...off]; } return w; };
+  const maxN = ns + nc, A = new Float64Array(maxN * (maxN + 1)), lam = new Float64Array(maxN), inOn = new Uint8Array(maxN);
+  const press = (q, F, S0) => {
+    let on = [...S0, ...con.map((_, i) => ns + i)], w = 0;
+    for (let it = 0; it < 12; it++) {
+      const N = on.length, stride = N + 1; inOn.fill(0);
+      for (let i = 0; i < N; i++) { const ai = on[i], row = G[ai], off = i * stride; inOn[ai] = 1; for (let j = 0; j < N; j++) A[off + j] = row[on[j]]; A[off + N] = row[q] * F; }
+      for (let i = 0; i < N; i++) { const oi = i * stride, piv = A[oi + i]; for (let k = i + 1; k < N; k++) { const ok = k * stride, f = A[ok + i] / piv; if (f) for (let j = i + 1; j <= N; j++) A[ok + j] -= f * A[oi + j]; } }
+      for (let i = N - 1; i >= 0; i--) { const oi = i * stride; let t = A[oi + N]; for (let j = i + 1; j < N; j++) t -= A[oi + j] * lam[j]; lam[i] = t / A[oi + i]; }
+      const next = []; for (let i = 0; i < N; i++) if (on[i] < ns || lam[i] > 0) next.push(on[i]);
+      const off = []; for (let i = 0; i < nc; i++) { const a = ns + i; if (inOn[a]) continue; const row = G[a]; let res = row[q] * F; for (let j = 0; j < N; j++) res -= row[on[j]] * lam[j]; if (res > 1e-3) off.push(a); }
+      const gq = G[q]; w = gq[q] * F; for (let j = 0; j < N; j++) w -= gq[on[j]] * lam[j];
+      if (next.length === N && !off.length) break; on = [...next, ...off];
+    }
+    return w;
+  };
   const run = S0 => { const w = kv.map((_, i) => press(ns + nc + i, MAT.load, S0)); return { w, mm: Math.max(...w), key: w.indexOf(Math.max(...w)) }; }, ix = k => sup.map((q, i) => i).filter(i => k.includes(sup[i].k));
   const out = { flat: run(ix(['pad', 'flat'])) }; if (c.ears.length) { out.feet = run(ix(['pad', 'ear'])); const e = ix(['ear']); out.twist = Math.max(...e.map(i => Math.abs(press(i, 10, ix(['pad', 'ear']).filter(k => k !== i))))); } return Object.assign(out, { n, B });
 }
@@ -58,7 +109,7 @@ function tipping(m, s, keys, sup) {
 // 算每一塊板夠不夠穩。結果寫在 m.cas.firm：mm 最軟的鍵按 3 公斤下沉多少，soft 太軟的鍵，tip 用力按會翹起來的鍵
 const FIRM = { tip: 4 };
 function firmOf(m, s) {
-  caseShape(m, s); const c = m.cas, r = strength(m, s), all = [...m.keys, ...m.encs], keys = all.map(k => [c.flip ? m.W - k.X : k.X, k.Y]), t1 = tipping(m, s, keys, [...c.pads, ...c.flat]), t2 = c.ears.length ? tipping(m, s, keys, [...c.pads, ...c.ears.map(e => [e.x, e.y])]) : t1, w = all.map((_, i) => Math.max(r.flat.w[i], r.feet ? r.feet.w[i] : 0)), mm = Math.max(...w);
+  const c = m.cas, r = strength(m, s), all = [...m.keys, ...m.encs], keys = all.map(k => [c.flip ? m.W - k.X : k.X, k.Y]), t1 = tipping(m, s, keys, [...c.pads, ...c.flat]), t2 = c.ears.length ? tipping(m, s, keys, [...c.pads, ...c.ears.map(e => [e.x, e.y])]) : t1, w = all.map((_, i) => Math.max(r.flat.w[i], r.feet ? r.feet.w[i] : 0)), mm = Math.max(...w);
   return { mm, key: all[w.indexOf(mm)].id, aid: keys.filter((_, i) => w[i] > MAT.ok), soft: all.filter((_, i) => w[i] > MAT.ok).map(k => k.id), tip: all.filter((_, i) => Math.min(t1[i], t2[i]) < FIRM.tip).map(k => k.id), w, flat: r.flat.mm, feet: r.feet ? r.feet.mm : 0 };
 }
 // 另一半的按鍵剛好是鏡射時，底殼也是鏡射，結果直接換成另一半的按鍵
