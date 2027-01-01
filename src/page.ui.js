@@ -136,6 +136,8 @@ function calc(quick) {
   }
   if (M.nets && S.net >= wires(M).length) S.net = -1;
 }
+// 插座背面的樣子：左右兩半的 1、3、4 號腳各在哪裡
+const linkPic = () => M.cas?.kind !== 'm8' || !MS.every(m => m.lw && m.lw.length) ? '' : MS.map((m, i) => `<svg viewBox="0 0 120 112" width="150" height="140" role="img" aria-label="${['左半', '右半'][i]}插座的焊腳位置" style="margin-right:16px"><rect x="6" y="8" width="108" height="13" rx="2" fill="var(--plate)" stroke="var(--ink)" stroke-width=".8"/><text x="60" y="17.6" font-size="8.5" text-anchor="middle" fill="var(--ink)">定位板</text><circle cx="60" cy="58" r="32" fill="none" stroke="var(--ink)" stroke-width="1.2"/>${['1', '3', '4'].map(s => { const [x, y] = m8Pin(s, m.lw[0].rot).map(v => v * 10.5); return `<circle cx="${r3(60 + x)}" cy="${r3(58 - y)}" r="8.5" fill="${s === '4' ? 'var(--ink)' : 'var(--cap)'}" stroke="var(--ink)" stroke-width=".8"/><text x="${r3(60 + x)}" y="${r3(61.5 - y)}" font-size="10" font-weight="600" text-anchor="middle" fill="${s === '4' ? 'var(--cap)' : 'var(--ink)'}">${s}</text>`; }).join('')}<text x="60" y="106" font-size="9" text-anchor="middle" fill="var(--ink)">${['左半', '右半'][i]}，從鍵盤裡面看</text></svg>`).join('');
 const nlen = m => m.nets.reduce((q, n) => q + n.len + 20 + (n.pin ? UPRIGHT : 0), 0), mlen = m => nlen(m) + (m.lw || []).reduce((q, n) => q + n.len + 20, 0), lieOf = c => c.side === 'top' || c.side === 'bottom', copper = (ms, own) => ms.some(m => m.errors.length) ? 0 : ms.reduce((s, m) => s + (own ? nlen : mlen)(m), 0) / 1000; // 銅線總長（m），每條含 20 mm 裁切餘量
 // 位置名稱：分離式用內側（拇指側）與外側，一體式用左右
 const SIDE = { right: '右側', left: '左側', top: '上方', bottom: '下方' }, sideName = (v, h = cur()) => !isSplit() || v === 'top' || v === 'bottom' ? SIDE[v] : (v === 'right') === (h === 0) ? '內側（拇指側）' : '外側';
@@ -188,9 +190,9 @@ function wireSvg(m, back, only, c) {
 }
 // 接口的插座和三條銅線（最外面一層，跨在其他線上面，所以畫一圈底色）
 function linkSvg(m, f, P, one, c) {
-  const K = m.cas.link, L = LINKS[m.cas.kind], w = wallAt(K), X = p => [m.cas.flip ? m.W - p[0] : p[0], p[1]], box = (...a) => P(w.box(...a).map(X)); let s = `<polygon points="${box(-L.hw, L.hw, .15, 2.65)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.w, L.w, -CS.wall - L.out, .15)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.body, L.body, -CS.wall - L.out, L.cup)}" fill="${c.cap}" stroke="${c.ink}" stroke-width=".35"/>`;
+  const K = m.cas.link, L = LINKS[m.cas.kind], w = wallAt(K), X = p => [m.cas.flip ? m.W - p[0] : p[0], p[1]], box = (...a) => P(w.box(...a).map(X)); let s = `<polygon points="${box(-L.hw, L.hw, .15, 2.65)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.w, L.w, -CS.wall - L.out, .15)}" fill="${c.plate}" stroke="${c.ink}" stroke-width=".3"/><polygon points="${box(-L.body, L.body, -CS.wall - L.out, L.tail)}" fill="${c.cap}" stroke="${c.ink}" stroke-width=".35"/>`;
   const on = n => !one || one.id === n.id; for (const n of m.lw) s += `<g opacity="${on(n) ? 1 : .3}"><polyline points="${P(n.pts)}" fill="none" stroke="${c.plate}" stroke-width="${m.d + .5}" stroke-linejoin="round"/><polyline points="${P(n.pts)}" fill="none" stroke="${c.link}" stroke-width="${one && on(n) ? m.d + .5 : m.d}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${r3(f(n.pts[n.pts.length - 1][0]))}" cy="${r3(n.pts[n.pts.length - 1][1])}" r="${one && on(n) ? 1.7 : 1.25}" fill="${c.tin}" stroke="${c.link}" stroke-width=".4"/></g>`;
-  const q = X(w.loc(0, L.cup - 5)); return s + `<text x="${r3(f(q[0]))}" y="${r3(q[1] + .8)}" font-size="2.2" text-anchor="middle" fill="${c.ink}">${m.cas.kind === 'gx' ? 'GX12' : 'M8'}</text>`;
+  const q = X(w.loc(0, L.tail - 6)); return s + `<text x="${r3(f(q[0]))}" y="${r3(q[1] + .8)}" font-size="2.2" text-anchor="middle" fill="${c.ink}">${m.cas.kind === 'gx' ? 'GX12' : 'M8'}</text>`;
 }
 function plateSvg(m, c) {
   return laserCut(m).map((q, i) => q.t === 'circle' ? `<circle cx="${r3(q.x)}" cy="${r3(q.y)}" r="${r3(q.r)}" fill="${c.hole}" stroke="${c.ink}" stroke-width="${c.sw}"/>` : q.t === 'poly' ? `<path d="${ringD(q.ring)}" fill="${q.hole ? c.hole : c.plate}" stroke="${c.ink}" stroke-width="${c.sw}"/>` : `<rect x="${r3(q.x)}" y="${r3(q.y)}" width="${r3(q.w)}" height="${r3(q.h)}" rx="${q.r}" fill="${i ? c.hole : c.plate}" stroke="${c.ink}" stroke-width="${c.sw}"/>`).join('');
@@ -428,7 +430,8 @@ function draw() {
     $('sdir').textContent = M.mir ? '右上角' : '左上角'; $('slogo').textContent = M.mir ? '上' : '左'; $('sdirh').textContent = isSplit() ? label() + '的' : ''; { const a = M.vert ? '欄線' : '列線', b = M.vert ? '列線' : '欄線'; for (const e of document.querySelectorAll('.chain')) e.textContent = a; for (const e of document.querySelectorAll('.cross')) e.textContent = b; $('kinds').innerHTML = `<span class="k">單鍵線</span>由軸腳接到二極體（只在集中排列時有），<span class="${M.vert ? 'c' : 'r'}">${a}</span>串起二極體色帶端，<span class="${M.vert ? 'r' : 'c'}">${b}</span>接另一支軸腳，<span class="e">旋鈕線</span>每顆旋鈕 4 條，<span class="l">接口線</span>每一半 3 條。點一列可單獨顯示。圖上打紅叉的是要剪掉的第三支腳。${M.keys.some(k => k.a) ? '轉過的鍵，軸要轉到第三支腳對準紅叉的方向再壓進去。' : ''}`; }
     $('sbank').hidden = !M.bank; $('skey').hidden = M.bank; $('slast').start = M.bank ? 10 : 9; { const v = [...new Set([...wires(M).filter(n => n.pin).map(n => n.pin), ...(isSplit() ? LPIN.map(q => q[1]) : [])])].sort((a, b) => a - b); $('spins').textContent = `${label() ? label() + '：' : ''}第 ${v.join('、')} 腳，共 ${v.length} 支`; }
     $('link').hidden = !isSplit(); $('senc').hidden = !M.encs.length;
-    $('linkt').textContent = '用 3 條線，左右同腳號相接：第 39 腳 VSYS（供電）、第 38 腳 GND、第 6 腳 GP4（圖上標「連線」，傳資料）。' + (M.cas?.link ? `底殼接口是${LINKS[M.cas.kind].name}：` + LINKW[M.cas.kind].map(([p, , q]) => `第 ${p} 腳接 ${q}`).join('，') + '。' + linkText(M.cas) : '') + '不要用第 36 腳 3V3 互接。同時只插一邊的 USB；插拔這條線之前，先拔 USB。';
+    $('linkp').innerHTML = linkPic();
+    $('linkt').textContent = '用 3 條線，左右同腳號相接：第 39 腳 VSYS（供電）、第 38 腳 GND、第 6 腳 GP4（圖上標「連線」，傳資料）。' + (M.cas?.link ? `底殼接口是${LINKS[M.cas.kind].name}：` + LINKW[M.cas.kind].map(([p, , q]) => `第 ${p} 腳接 ${q}`).join('，') + '。' + linkText(M.cas) + (linkFace(MS) && '焊線前先把插座轉對方向。' + linkFace(MS)) : '') + '不要用第 36 腳 3V3 互接。同時只插一邊的 USB；插拔這條線之前，先拔 USB。';
     const two = combo(MS).map(k => `「${esc(lab(codeOf(k)) || '沒有鍵名的鍵')}」`), empty = S.keys.filter(k => !isEnc(k) && codeOf(k) === NO).length, cmd = f => `<code>make handwired/custom_kb:vial${f ? ' EXTRAFLAGS=-DINIT_EE_HANDS_' + f : ''}</code>`;
     $('flash').innerHTML = ['先把走線定案。鍵數、接腳、旋鈕有改，才要重新編譯；只改鍵位不用。', 'Windows 安裝 QMK MSYS，打開後執行 <code>git clone --depth 1 -b vial https://github.com/vial-kb/vial-qmk.git</code>，再執行 <code>cd vial-qmk && make git-submodule</code>。',
       '存韌體資料包，解壓縮到 vial-qmk 資料夾，讓裡面的 keyboards 資料夾合併進去。', isSplit() ? `先做左半：執行 ${cmd('LEFT')}，完成後按住左半 Pico 的 BOOTSEL 再插 USB，把 vial-qmk 資料夾裡的 handwired_custom_kb_vial.uf2 拖進跳出的磁碟。右半改執行 ${cmd('RIGHT')}，同樣做一次。兩個檔同名，做完一半再做另一半。` : `執行 ${cmd('')}，完成後按住 Pico 的 BOOTSEL 再插 USB，把 vial-qmk 資料夾裡的 handwired_custom_kb_vial.uf2 拖進跳出的磁碟。`,
@@ -442,7 +445,7 @@ let bare = false, dims = true, t3d = 0;
 // 外殼的長寬高，寫成一行字
 function sizeText() {
   const c = MS[0].cas && S.set.show3 !== 'nocase' ? MS[0].cas : null, n = c ? '外殼' : '定位板', one = MS.map(m => View3D.sizeOf(m, S.set.show3).map(v => v.toFixed(1))), same = one.length < 2 || one[0].join() === one[1].join(), say = ([l, h, w]) => `長 <b>${l}</b> × 寬 <b>${w}</b> × 高 <b>${h}</b> mm`, cap = View3D.CAP.lift + View3D.CAP.h;
-  const t = [same ? `${n}尺寸${one.length > 1 ? '（每一半）' : ''}：${say(one[0])}。` : `${n}尺寸：左半${say(one[0])}，右半${say(one[1])}。`]; if (c) t.push(`平放時連鍵帽和軟墊總高 ${(c.D + CS.pad + cap).toFixed(1)} mm${c.link ? `，${LINKS[c.kind].name} 插座另外凸出 ${c.kind === 'm8' ? 8.9 : 10} mm` : ''}。`); else t.push('高度算到支撐柱的底。'); return t.join('');
+  const t = [same ? `${n}尺寸${one.length > 1 ? '（每一半）' : ''}：${say(one[0])}。` : `${n}尺寸：左半${say(one[0])}，右半${say(one[1])}。`]; if (c) t.push(`平放時連鍵帽和軟墊總高 ${(c.D + CS.pad + cap).toFixed(1)} mm${c.link ? `，${LINKS[c.kind].name} 插座另外凸出 ${c.kind === 'm8' ? 9.6 : 10} mm` : ''}。`); else t.push('高度算到支撐柱的底。'); return t.join('');
 }
 function draw3(msg) {
   const er = ovl() || MS.flatMap((m, i) => m.errors.length ? [(isSplit() ? half(i) + '：' : '') + m.errors.join(' ')] : []).join(' '); $('symn').hidden = true; $('bare').setAttribute('aria-pressed', bare); $('dims').setAttribute('aria-pressed', dims); $('size3').innerHTML = er ? '' : sizeText(); $('c3').hidden = !!er; $('s7').disabled = !!er;
@@ -732,7 +735,7 @@ function start(d) {
   if (v && Array.isArray(v.keys)) { v.keys.forEach(k => { k.h = k.h || 0; if (k.a != null && !(k.a = angOf(k.a))) delete k.a; }); fit(v.keys); v.lay = LT.includes(v.lay) ? v.lay : 0; if (!CATS.some(c => c[0] === v.cat)) v.cat = 'abc'; }
   if (v && v.set && !v.set.dio) { v.set.dio = v.set.split === '1' ? 'bank' : 'key'; v.set.d = '1'; }
   if (v) v.wires = v.wires || {};
-  if (v) v.op = ''; if (v && v.set) { v.set.board = 'pico'; if (!LINKS[v.set.lnk]) delete v.set.lnk; for (const k in v.set) if (!$(k)) delete v.set[k]; } // 目前只開放 Pico，舊存檔一併轉換；接口只剩兩種航插；已經拿掉的功能，存過的設定也丟掉
+  if (v) v.op = ''; if (v && v.set) { v.set.board = 'pico'; v.set.lnk = 'm8'; for (const k in v.set) if (!$(k)) delete v.set[k]; } // 目前只開放 Pico，舊存檔一併轉換；接口定案用 M8；已經拿掉的功能，存過的設定也丟掉
   if (v && Array.isArray(v.keys)) S = { ...S, ...v, set: { ...S.set, ...v.set } }; else { S.set.sym = '1'; load('split48'); }
   refresh();
 }

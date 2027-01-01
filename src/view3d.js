@@ -113,12 +113,12 @@ const View3D = (() => {
   }
   // 航插：鎖在定位板背面的立板上，跟著定位板走。局部座標 +Z 朝外，0 是立板的外側面
   function linkParts(m, g) {
-    const c = m.cas, K = c.link, f = c.flip, W = CS.wall, L = new T3.Group(), n = [f ? -K.n[0] : K.n[0], K.n[1]], A = (geom, mat) => { const q = new T3.Mesh(geom.rotateX(Math.PI / 2), mat); q.castShadow = q.receiveShadow = true; L.add(q); return q; }; const off = LINKS[c.kind].out, cup = LINKS[c.kind].cup + off, flat = LINKS[c.kind].turn; L.position.set((f ? c.W - K.x : K.x) + n[0] * off, -c.zc, K.y + n[1] * off); L.rotation.y = Math.atan2(n[0], n[1]); g.add(L);
-    const m8 = c.kind === 'm8', S = m8 ? { fl: 5.6, ft: 1.4, r: 4, tl: 7.5, hole: 2.9, nut: 5.77, body: 3.9, bl: 6, core: 3, pin: LINKS.m8.pin, pr: 0.5 } : { fl: 8, ft: 2, r: 5.95, tl: 5, hole: 4.7, nut: 8.66, body: 5.9, bl: 5, core: 5.2, pin: LINKS.gx.pin, pr: 0.6 }, top = S.ft + S.tl, th = [], N = Math.round(S.tl / 0.5);
-    A(m8 ? facet(cyl(S.fl, 0, S.ft, 6)) : cyl(S.fl, 0, S.ft, 40), mats.silver); for (let i = 0; i <= N; i++) th.push(ring(i % 2 ? S.r : S.r - 0.35, 2, 0, S.ft + i * S.tl / N, 40)); A(loft([th]), mats.silver);
-    A(loft([[ring(S.r - 0.35, 2, 0, top, 40), ring(S.hole, 2, 0, top, 40)], [ring(S.hole, 2, 0, top, 40), ring(S.hole, 2, 0, S.ft + 1, 40)], [ring(S.hole, 2, 0, S.ft + 1, 40), ring(.001, 2, 0, S.ft + 1, 40)]]), mats.dark);
-    A(facet(cyl(S.nut, -W - 2.8, -W - .15, 6)), mats.silver); A(cyl(S.body, -W - S.bl, 0, 32), mats.silver); A(cyl(S.core, -W - cup + 3, -W - S.bl, 32), mats.dark);
-    for (const [x, z] of [[-.866, .5], [0, -1], [.866, .5]]) { const p = cyl(S.pr, S.ft + 1, top - 1.2, 12), q = cyl(.95, -W - cup, -W - cup + 3, 14); for (const t of [p, q]) t.translate(x * S.pin, 0, z * S.pin * flat); A(p, mats.gold); A(q, mats.gold); }
+    const c = m.cas, K = c.link, f = c.flip, W = CS.wall, L = new T3.Group(), n = [f ? -K.n[0] : K.n[0], K.n[1]], A = (geom, mat) => { const q = new T3.Mesh(geom.rotateX(Math.PI / 2), mat); q.castShadow = q.receiveShadow = true; L.add(q); return q; }; const off = LINKS[c.kind].out, cup = LINKS[c.kind].cup + off, flat = LINKS[c.kind].turn || 1, rot = m.lw?.[0]?.rot || 0, tail = LINKS[c.kind].tail + off; L.position.set((f ? c.W - K.x : K.x) + n[0] * off, -c.zc, K.y + n[1] * off); L.rotation.y = Math.atan2(n[0], n[1]); g.add(L);
+    const m8 = c.kind === 'm8', S = m8 ? { fl: 5.77, ft: 3, r: 4.8, tl: 6.6, hole: 4, nut: 5.77, body: 3.9, bl: 5, core: 3, pr: 0.6 } : { fl: 8, ft: 2, r: 5.95, tl: 5, hole: 4.7, nut: 8.66, body: 5.9, bl: 5, core: 5.2, pr: 0.6 }, top = S.ft + S.tl, th = [], N = Math.round(S.tl / 0.5);
+    A(m8 ? facet(cyl(S.fl, .9, S.ft, 6)) : cyl(S.fl, 0, S.ft, 40), mats.silver); if (m8) { A(cyl(4.9, 0, .9, 40), mats.rubber); A(cyl(2.9, S.ft, top - .1, 32), mats.dark); } for (let i = 0; i <= N; i++) th.push(ring(m8 || i % 2 ? S.r : S.r - 0.35, 2, 0, S.ft + i * S.tl / N, 40)); A(loft([th]), mats.silver);
+    A(loft([[ring(m8 ? S.r : S.r - 0.35, 2, 0, top, 40), ring(S.hole, 2, 0, top, 40)], [ring(S.hole, 2, 0, top, 40), ring(S.hole, 2, 0, S.ft + 1, 40)], [ring(S.hole, 2, 0, S.ft + 1, 40), ring(.001, 2, 0, S.ft + 1, 40)]]), mats.dark);
+    A(facet(cyl(S.nut, -W - 2.8, -W - .15, 6)), mats.silver); A(cyl(S.body, -W - S.bl, 0, 32), mats.silver); A(cyl(S.core, -W - S.bl - .3, -W - S.bl, 32), mats.dark);
+    const at = LINKS[c.kind].at; for (const [x, z] of m8 ? ['1', '3', '4'].map(s => m8Pin(s, rot).map(v => -v)) : [[-at[0], at[1]], [0, -at[2]], [at[0], at[1]]]) { const p = cyl(S.pr, S.ft + 1, top - (m8 ? .05 : 1.2), 14), q = cyl(m8 ? .78 : .95, -W - tail, -W - Math.min(S.bl, tail - 2), 14); for (const t of [p, q]) t.translate(x, 0, z * flat); A(p, mats.gold); A(q, mats.gold); }
   }
   // 調整腳：跟著角度伸縮，底座永遠平貼桌面
   function legParts(m, deg) {
