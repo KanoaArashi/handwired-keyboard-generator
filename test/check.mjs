@@ -56,7 +56,7 @@ function contacts(m, loc) {
   for (const [a, b] of [[1, 3], [1, 4], [3, 4]]) { let g = 99; for (const p of q[a].p3.slice(1)) for (let k = 1; k < q[b].p3.length; k++) { const [u, v] = [q[b].p3[k - 1], q[b].p3[k]], d = v.map((t, j) => t - u[j]), l = d.reduce((s, t) => s + t * t, 0), t = l ? Math.max(0, Math.min(1, d.reduce((s, t, j) => s + t * (p[j] - u[j]), 0) / l)) : 0; g = Math.min(g, Math.hypot(...d.map((t2, j) => u[j] + t2 * t - p[j]))); } if (g < m.d + .2) return `${a} 號和 ${b} 號的銅線在接口旁邊太近：${g.toFixed(2)}`; }
   return '';
 }
-// 接口：外殼最多 15 mm 高。插座、螺帽、螺絲要放得進去，區塊要鎖得住插座、貼得住側壁，銅線從正面看不到。插座尺寸照 Kris 給的圖，不用 src/ 裡的常數
+// 接口：外殼最多 15 mm 高。插座、螺帽、螺絲要放得進去，區塊要鎖得住插座、貼得住側壁，銅線從正面看不到。插座尺寸照選定的零件圖，不用 src/ 裡的常數
 // n：0 是側壁內側面，外面是 -3。法蘭直徑 13，加橡膠圈厚 4，螺紋 M10，螺帽對角 15，M2 螺帽對邊 4、厚 1.6
 function plugOk(m, plate, kase, block) {
   const c = m.cas; if (c.D > 15.001) return `外殼高 ${c.D}`; if (!c.link) return ''; if (contacts(m, K.wallAt(c.link).loc)) return contacts(m, K.wallAt(c.link).loc); const { loc } = K.wallAt(c.link), z0 = c.zc, near = T => T.filter(q => q.some(p => Math.hypot(p[0] - c.link.x, p[1] - c.link.y) < 45) || Math.hypot(q[0][0] - q[1][0], q[0][1] - q[1][1]) > 20 || Math.hypot(q[0][0] - q[2][0], q[0][1] - q[2][1]) > 20);
