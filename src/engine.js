@@ -40,17 +40,17 @@ const mirrorMesh = (g, W) => {
   }
   return { pos, nor };
 };
-// 一塊板在 3D 預覽裡最花時間的幾個零件：定位板、底殼、腳座
+// 一塊板在 3D 預覽裡最花時間的幾個零件：定位板、底殼、腳座、接口區塊
 const MESH = new WeakMap(), meshOf = (m, shape) => {
   if (MESH.has(m)) return MESH.get(m); const c = m.cas;
   // 左右完全對稱時直接鏡射另一半已算好的網格，不必重算三角化與法線
   if (m.mate && MESH.has(m.mate) && (!c ? !m.mate.cas : m.mate.cas && m.mate.cas.O === c.O && m.mate.cas.floor && c.floor && Math.abs(m.mate.cas.floor.open - c.floor.open) < 1e-6)) {
     if (c) kaseOf(m, shape);
-    const o = MESH.get(m.mate), out = { plate: mirrorMesh(o.plate, m.W), kase: c ? mirrorMesh(o.kase, c.W) : null, lugs: c ? o.lugs.map(l => mirrorMesh(l, c.W)) : [] };
+    const o = MESH.get(m.mate), out = { plate: mirrorMesh(o.plate, m.W), kase: c ? mirrorMesh(o.kase, c.W) : null, lugs: c ? o.lugs.map(l => mirrorMesh(l, c.W)) : [], block: o.block ? mirrorMesh(o.block, c.W) : null };
     MESH.set(m, out); return out;
   }
-  const f = c && c.flip, out = { plate: smooth(platePrism(shape), { ox: m.W, sx: -1, oz: m.H, sz: -1 }), kase: null, lugs: [] };
-  if (c) { const s = kaseOf(m, shape), T = l => f ? l.map(rev) : l, at = { ox: f ? c.W : 0, sx: f ? -1 : 1, oz: 0, sz: 1 }; out.kase = smooth(T(s.tri), at); out.lugs = s.lugs.map((l, i) => smooth(T(lugSolid(l.e, c, i, 1).tri), at)); }
+  const f = c && c.flip, out = { plate: smooth(platePrism(shape), { ox: m.W, sx: -1, oz: m.H, sz: -1 }), kase: null, lugs: [], block: null };
+  if (c) { const s = kaseOf(m, shape), T = l => f ? l.map(rev) : l, at = { ox: f ? c.W : 0, sx: f ? -1 : 1, oz: 0, sz: 1 }; out.kase = smooth(T(s.tri), at); out.lugs = s.lugs.map((l, i) => smooth(T(lugSolid(l.e, c, i, 1).tri), at)); if (c.link) out.block = smooth(T(blockAt(m, 1).tri), at); }
   MESH.set(m, out); return out;
 };
 // 背景執行緒：firm 算穩固度，view 算定位板的形狀和 3D 模型。新的工作來了，舊的就不算完
@@ -64,5 +64,5 @@ function backJobs() {
       if (kind === 'firm') { const it = firmRun(ms, q, shape), go = () => { if (old()) return; const r = it.next(); if (r.done) { const v = r.value, b = v && v.level ? makeBoards(q, false, v) : null, sh = b ? b.map(shape) : ms.map(shape), fl = (b || ms).map(m => m.cas ? m.cas.floor : null); send('firm', { r: v, ms: b, shapes: sh, floors: fl }); } else setTimeout(go, 0); }; return go(); }
       if (kind === 'print') { if (up) ms.forEach((m, i) => { if (m.cas) m.cas.firm = up.firm[i]; }); return self.postMessage({ what: 'print', key, files: printPack(ms, q.hw, q.dw, e.data.tilt, ms.map(shape)) }); }
       const list = ms.map(shape); cache = { key, ms, S }; send('shape', { shapes: list, floors: ms.map(m => m.cas ? m.cas.floor : null) });
-      setTimeout(() => { if (old()) return; const mesh = ms.map((m, i) => meshOf(m, list[i])), extra = ms.map(m => m.cas ? { screws: m.cas.screws, open: m.cas.open, sideOpen: m.cas.sideOpen } : null), bufs = mesh.flatMap(q => [q.plate, q.kase, ...q.lugs]).filter(Boolean).flatMap(g => [g.pos.buffer, g.nor.buffer]); send('mesh', { mesh, extra }, bufs); }, 0); }, 0); };
+      setTimeout(() => { if (old()) return; const mesh = ms.map((m, i) => meshOf(m, list[i])), extra = ms.map(m => m.cas ? { screws: m.cas.screws, open: m.cas.open, sideOpen: m.cas.sideOpen } : null), bufs = mesh.flatMap(q => [q.plate, q.kase, q.block, ...q.lugs]).filter(Boolean).flatMap(g => [g.pos.buffer, g.nor.buffer]); send('mesh', { mesh, extra }, bufs); }, 0); }, 0); };
 }
