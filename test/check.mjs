@@ -73,6 +73,11 @@ function plugOk(m, plate, kase) {
   if (m.lw.some(w => w.d > .56)) return '接口的銅線比焊杯粗'; const o = loc(0, 0), e = [loc(1, 0), loc(0, 1)].map(p => [p[0] - o[0], p[1] - o[1]]), X = x => c.flip ? m.W - x : x; for (const w of m.nets) for (let i = 1; i < w.pts.length; i++) { const [a, b] = [w.pts[i - 1], w.pts[i]], k = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .4)); for (let j = 0; j <= k; j++) { const x = X(a[0] + (b[0] - a[0]) * j / k) - o[0], y = a[1] + (b[1] - a[1]) * j / k - o[1], t = Math.abs(x * e[0][0] + y * e[0][1]), n = x * e[1][0] + y * e[1][1]; if (n > -4 && t < 10.6 + m.d / 2 && n < 4.2 + m.d / 2) return '銅線碰到插座或加強肋'; } }
   return '';
 }
+// 下緣：最下面那顆鍵帽到外殼最外側一定是 10 mm。鍵帽 18.04 mm 寬。從底殼的三角網格量，不用 src/ 裡的常數
+function lowOk(m, parts) {
+  const cap = k => { const t = (k.a || 0) * Math.PI / 180, h = (k.w - 1) * 19.05 / 2 + 9.02; return k.Y + Math.abs(Math.sin(t)) * h + Math.abs(Math.cos(t)) * 9.02; }, low = Math.max(...[...m.keys, ...m.encs].map(cap)), out = Math.max(...parts.flatMap(p => p.tri.flatMap(t => t.map(q => q[1]))).reduce((a, v) => { a[0] = Math.max(a[0], v); return a; }, [-1e9]));
+  if (Math.abs(out - low - 10) > .06) return `${(out - low).toFixed(2)} mm`; if (m.bank && m.diodes.some(d => d.pts.some(p => p[1] > low))) return '二極體在下緣'; if (m.mcu.y + m.mcu.h > low + 6.7) return '主控在下緣'; return m.nets.some(n => n.pts.some(p => p[1] > low + 1.3)) ? '銅線在下緣' : '';
+}
 // 腳座只准在拇指側和上緣：牆不能朝下，凸出牆外超過 3 mm 的部分離下緣至少 6 mm。下緣：腳座旁邊 45 mm 以內，外框最低的地方（y 往下變大）
 function feetOk(c) {
   const from = p => Math.min(...c.O.map((a, i) => K.ptSeg(p, a, c.O[(i + 1) % c.O.length])));
@@ -85,14 +90,18 @@ const TILT = {
   wing48: [0, () => K.PRESETS.ortho[1]().map(k => k.x < 6 ? turnAt(k, 10, 6, 2) : turnAt(k, -10, 6, 2, 1.2))],
   tall42: [0, () => K.PRESETS.split42[1]().map(k => { const s = k.h ? -1 : 1; return k.y < 3.1 ? k : k.l === 'Sp' || k.l === 'Ent' ? { ...k, w: 2, a: 90, x: k.x - .5 + s * .2, y: k.y + .75 } : k.l === 'Lo' || k.l === 'Hi' ? { ...k, a: s * 20, y: k.y + .3 } : { ...k, x: k.x - s * .2, y: k.y + .3 }; })],
 };
-const LAY = { ...K.PRESETS, ...TILT }, only = process.argv[2]; let boards = 0, keys = 0, cases = 0, fail = 0;
-const WAYS = [{ side: 'right', pos: 0, bs: 'top' }, { side: 'right', pos: 0 }, { side: 'top', pos: .5, bs: 'top' }];
+// 旋鈕放在最上排的外角，二極體也放上方
+const KNOB = Object.fromEntries([['split48', 1], ['ansi60', 0]].map(([n, sp]) => ['knob-' + n, [0, () => { const ks = K.PRESETS[n][1](), at = (h, f) => f(...ks.filter(k => (k.h || 0) === h).map(k => h ? k.x + k.w - 1 : k.x)), e = (x, h) => ({ t: 'enc', x, y: -1.25, w: 1, l: '旋鈕', h, dia: 15 }); return [...ks, e(at(0, Math.min), 0), ...(sp ? [e(at(1, Math.max), 1)] : [])]; }]]));
+const LAY = { ...K.PRESETS, ...TILT, ...KNOB }, only = process.argv[2]; let boards = 0, keys = 0, cases = 0, fail = 0;
+const WAYS = [{ side: 'right', pos: 0, bs: 'top' }, { side: 'right', pos: 0 }, { side: 'top', pos: .5, bs: 'top' }, { side: 'bottom', pos: .5, bs: 'bottom' }]; // 最後一種是舊檔的擺法，要自動改到上方
 if (only && !LAY[only]) { console.log('沒有這個範例：', only, '。可用：', Object.keys(LAY).join()); process.exit(1); }
 if (only) for (const name of [only]) for (const w of WAYS) {
   const ks = LAY[name][1]().map((k, i) => ({ ...k, id: i })), split = ks.some(k => k.h), o = { board: 'pico', dio: split || w.bs ? 'bank' : 'key', usb: 'up', d: .8, ...w };
   const ms = split ? K.buildPair(ks.filter(k => !k.h), ks.filter(k => k.h), { ...o, serial: true }, { ...o, serial: true, ...K.mirrorPos({ usb: 'up', ...w }) }) : [K.build(ks, o)];
+  if (w === WAYS[1] && ms.some(m => m.errors.some(e => e.includes('下緣固定')))) { console.log(`${name}：二極體放內側會撐寬下緣，已拒絕`); continue; }
   if (ms.some(m => m.errors.length)) { console.log('失敗', name, JSON.stringify(w), ms.flatMap(m => m.errors).join()); fail++; continue; }
   K.fitForm(ms, { fit: 1, bio: w.bs === 'top' });
+  if (w === WAYS[3]) { const up = ms.every((m, i) => m.mcu.side === 'top' && m.box.side === 'top' && m.diodes.every(d => d.pts.every(p => m.keys.every(k => p[1] < k.Y)))); if (!up || !ms.every(m => K.check(m).ok)) { fail++; console.log('失敗：放在下緣的二極體或主控沒有改到上方', name); } continue; }
   for (const m of ms) {
     boards++; keys += m.keys.length; const wire = K.check(m).ok, pin = pins(m), tri = K.platePrism(K.plateShape(m, 14, m.mcu.usb)), mesh = closed(tri), hold = picoOk(m, tri);
     if (!wire || pin || !mesh || hold) { fail++; console.log('失敗', name, m.mir ? '右半' : '左半或一體', JSON.stringify(w), { 走線: wire, 接錯的軸: pin, 網格封閉: mesh, 主控固定: hold || '合格' }); }
@@ -100,8 +109,8 @@ if (only) for (const name of [only]) for (const w of WAYS) {
   for (const side of split ? ['back', 'inner'] : ['back']) { // 底殼：分離式的每塊板，接口在後側和拇指側各做一次
     K.planCase(ms, { on: 1, link: 'm8', side });
     for (const m of ms) {
-      cases++; const c = m.cas, s = K.plateShape(m, 14, m.mcu.usb), hang = c ? hanging(m, s) : 0, q = c && K.caseShape(m, s), top = K.platePrism(K.plateShape(m, 14, m.mcu.usb)), mesh = !!q && q.parts.every(p => closed(p.tri)) && q.lugs.every(l => closed(l.tri)) && closed(top), hold = q ? picoOk(m, top, q.parts[0].tri) : '', parts = !!c && c.pads.length + c.flat.length >= 4 && c.ears.length === (split ? 2 : 0) && !!c.link === split, open = c ? c.floor.open : 0, wires = linkOk(m, split), plug = q ? plugOk(m, top, q.parts) : '', feet = split && c ? feetOk(c) : '';
-      if (!mesh || !parts || Math.abs(open - .48) > .012 || wires || hang || hold || plug || feet) { fail++; console.log('失敗：底殼', name, side, m.mir ? '右半' : '左半或一體', JSON.stringify(w), { 網格封閉: mesh, 腳座和接口: parts, 底面鏤空: +open.toFixed(3), 接口銅線: wires || '合格', 外殼高度和接口: plug || '合格', 腳座位置: feet || '合格', 主控固定: hold || '合格', 懸空的支撐柱: hang }); }
+      cases++; const c = m.cas, s = K.plateShape(m, 14, m.mcu.usb), hang = c ? hanging(m, s) : 0, q = c && K.caseShape(m, s), top = K.platePrism(K.plateShape(m, 14, m.mcu.usb)), mesh = !!q && q.parts.every(p => closed(p.tri)) && q.lugs.every(l => closed(l.tri)) && closed(top), hold = q ? picoOk(m, top, q.parts[0].tri) : '', parts = !!c && c.pads.length + c.flat.length >= 4 && c.ears.length === (split ? 2 : 0) && !!c.link === split, open = c ? c.floor.open : 0, wires = linkOk(m, split), plug = q ? plugOk(m, top, q.parts) : '', feet = split && c ? feetOk(c) : '', low = q ? lowOk(m, q.parts) : '';
+      if (!mesh || !parts || Math.abs(open - .48) > .012 || wires || hang || hold || plug || feet || low) { fail++; console.log('失敗：底殼', name, side, m.mir ? '右半' : '左半或一體', JSON.stringify(w), { 網格封閉: mesh, 腳座和接口: parts, 底面鏤空: +open.toFixed(3), 接口銅線: wires || '合格', 外殼高度和接口: plug || '合格', 腳座位置: feet || '合格', 下緣: low || '合格', 主控固定: hold || '合格', 懸空的支撐柱: hang }); }
     }
   }
   if (w === WAYS[0]) { // 穩固度：太軟會自動補強，內建範例補強後都要合格

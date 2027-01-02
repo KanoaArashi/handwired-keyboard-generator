@@ -9,23 +9,34 @@ const areaOf = P => P.reduce((s, r) => s + area2(r) / 2, 0), openP = (P, r, tol)
 // 去掉幾乎重疊和幾乎在同一直線上的點
 function tidy(r, e = 0.006) { let l = r.filter((p, i) => { const q = r[(i + r.length - 1) % r.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05; }); for (let g = 1; g;) { g = 0; const n = l.length; l = l.filter((p, i) => { if (g || n < 8) return true; const a = l[(i + n - 1) % n], b = l[(i + 1) % n]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 3 && ptSeg(p, a, b) < e) { g = 0; return i % 2 === 0 || ptSeg(p, a, b) > e / 2; } return true; }); } return l; }
 
-// 板子必須蓋到的東西，各自往外留的寬度和長方形外框相同，所以最外側的邊不會跑出去。一律化成矩形
+// 板子必須蓋到的東西，各自往外留的寬度和長方形外框相同，所以最外側的邊不會跑出去。一律化成矩形。下緣另外算：鍵帽下面固定 EDGE，銅線下面 LOWW
 function contentOf(m, flip) {
-  const c = m.mcu, ends = c.w > c.h ? [1, 7] : [7, 1], P = [...m.keys.filter(k => !k.a).map(k => [k.X - k.w * U / 2 - 8, k.Y - U / 2 - 8, k.X + k.w * U / 2 + 8, k.Y + U / 2 + 8]), ...m.encs.map(k => [k.X - U / 2 - 8, k.Y - U / 2 - 8, k.X + U / 2 + 8, k.Y + U / 2 + 8]), [c.x - ends[0], c.y - ends[1], c.x + c.w + ends[0], c.y + c.h + ends[1]]]; // 主控兩個短邊可以貼到板邊 1 mm
+  const c = m.mcu, ends = c.w > c.h ? [1, 7] : [7, 1], P = [...m.keys.filter(k => !k.a).map(k => [k.X - k.w * U / 2 - 8, k.Y - U / 2 - 8, k.X + k.w * U / 2 + 8, k.Y + lowOf(k)]), ...m.encs.map(k => [k.X - U / 2 - 8, k.Y - U / 2 - 8, k.X + U / 2 + 8, k.Y + lowOf(k)]), [c.x - ends[0], c.y - ends[1], c.x + c.w + ends[0], c.y + c.h + ends[1]]]; // 主控兩個短邊可以貼到板邊 1 mm
   if (m.box) P.push([m.box.x - 7, m.box.y - 7, m.box.x + m.box.w + 7, m.box.y + m.box.h + 7]);
   const n0 = P.length, inside = r => P.some((q, i) => i < n0 && q[0] <= r[0] && q[1] <= r[1] && q[2] >= r[2] && q[3] >= r[3]);
-  for (const n of m.nets) for (let i = 1; i < n.pts.length; i++) { const [a, b] = [n.pts[i - 1], n.pts[i]], r = [Math.min(a[0], b[0]) - 7, Math.min(a[1], b[1]) - 7, Math.max(a[0], b[0]) + 7, Math.max(a[1], b[1]) + 7]; if (!inside(r)) P.push(r); }
-  return P.map(([a, b, c, d]) => [Math.max(0, a), Math.max(0, b), Math.min(m.W, c), Math.min(m.H, d)]).map(r => flip ? [m.W - r[2], r[1], m.W - r[0], r[3]] : r).concat(m.keys.filter(k => k.a).map(k => { const r = offset([turn(sqRing(k.X, k.Y, k.w * U, U, k.a))], 8); return { ring: flip ? flipX(r, m.W)[0] : r[0] }; }));
+  for (const n of m.nets) for (let i = 1; i < n.pts.length; i++) { const [a, b] = [n.pts[i - 1], n.pts[i]], r = [Math.min(a[0], b[0]) - 7, Math.min(a[1], b[1]) - 7, Math.max(a[0], b[0]) + 7, Math.max(a[1], b[1]) + LOWW]; if (!inside(r)) P.push(r); }
+  return P.map(([a, b, c, d]) => [Math.max(0, a), Math.max(0, b), Math.min(m.W, c), Math.min(m.low, d)]).map(r => flip ? [m.W - r[2], r[1], m.W - r[0], r[3]] : r).concat(m.keys.filter(k => k.a).map(k => { const q = turn(sqRing(k.X, k.Y, (k.w - 1) * U + 2 * CAPH, 2 * CAPH, k.a)), c = q.reduce((a, b) => b[1] > a[1] ? b : a), x = c[0] + (k.X - c[0]) * 0.4, y = k.Y + lowOf(k), r = clip('or', [...offset([q], EDGE - SHELL), rectRing(x - 9, y - 7, 18, 7)]); // 最低的角底下留一段平的，磨圓以後才不會少於 EDGE
+    return { ring: flip ? flipX(r, m.W)[0] : r[0] }; }));
 }
+// 左右對稱時外框取兩半的聯集，但下緣各自跟著自己的鍵走：另一半的零件超出這一半下緣的部分切掉
+function clipLow(C, own) {
+  const R = own.map(r => r.ring ? [Math.min(...r.ring.map(p => p[0])), 0, Math.max(...r.ring.map(p => p[0])), Math.max(...r.ring.map(p => p[1]))] : r), xs = [...new Set(R.flatMap(r => [r[0], r[2]]))].sort((a, b) => a - b), x0 = xs[0], x1 = xs[xs.length - 1];
+  const low = x => { const v = Math.max(x0 + 1e-3, Math.min(x1 - 1e-3, x)), l = R.filter(r => r[0] <= v && r[2] >= v).map(r => r[3]); return l.length ? Math.max(...l) : Infinity; };
+  return C.flatMap(r => { const [a, b, c, d] = r.ring ? [Math.min(...r.ring.map(p => p[0])), Math.min(...r.ring.map(p => p[1])), Math.max(...r.ring.map(p => p[0])), Math.max(...r.ring.map(p => p[1]))] : r, cut = [a, ...xs.filter(x => x > a + 1e-3 && x < c - 1e-3), c], out = [];
+    if (cut.slice(1).every((x, i) => low((cut[i] + x) / 2) >= d - 1e-6)) return [r]; for (let i = 1; i < cut.length; i++) { const e = Math.min(d, low((cut[i - 1] + cut[i]) / 2)); if (e > b + 1) out.push([cut[i - 1], b, cut[i], e]); }
+    return r.ring ? clip('and', [r.ring], out.map(([a, b, c, d]) => rectRing(a, b, c - a, d - b))).map(ring => ({ ring })) : out; });
+}
+// 兩半的鍵在下緣的高低不一樣嗎（鏡射後每 1 mm 比一次）
+function lowDiff([a, b]) { const f = (m, fl) => { const K = [...m.keys, ...m.encs].map(k => [(fl ? m.W - k.X : k.X), (k.w - 1) * U / 2 + CAPH, k.Y + lowOf(k)]); return x => Math.max(-1, ...K.filter(q => Math.abs(q[0] - x) < q[1]).map(q => q[2])); }, p = f(a, false), q = f(b, true); for (let x = 0; x < a.W; x++) { const u = p(x), v = q(x); if (Math.abs(u - v) > 0.05) return true; } return false; }
 const flipX = (P, W) => P.map(r => r.map(([x, y]) => [W - x, y]).reverse());
-// 外框：差不到 snug 的邊先對齊成一直線，再把凹角補成大圓弧、凸角磨圓。中間形成的洞一律補滿，要不要鏤空由後面決定
+// 外框：差不到 snug 的邊先對齊成一直線（下緣只差 1 mm 以內才對齊，不然會超過 EDGE），再把凹角補成大圓弧、凸角磨圓。中間形成的洞一律補滿，要不要鏤空由後面決定
 function outlineOf(C, W, H, k) {
   const tilted = C.filter(r => r.ring).map(r => r.ring); C = C.filter(r => !r.ring); // 轉過的鍵照實際形狀包
-  for (const [i, s] of [[0, 1], [1, 1], [2, -1], [3, -1]]) { const v = [...new Set(C.map(r => r[i] * s))].sort((a, b) => a - b), to = new Map(); let L = -1e9; for (const x of v) { if (x > L + PM.snug) L = x; to.set(x, L); } C = C.map(r => { const q = [...r]; q[i] = to.get(r[i] * s) * s; return q; }); }
+  for (const [i, s] of [[0, 1], [1, 1], [2, -1], [3, -1]]) { const v = [...new Set(C.map(r => r[i] * s))].sort((a, b) => a - b), to = new Map(); let L = -1e9; for (const x of v) { if (x > L + (i === 3 ? 1 : PM.snug)) L = x; to.set(x, L); } C = C.map(r => { const q = [...r]; q[i] = to.get(r[i] * s) * s; return q; }); }
   const seen = new Set(); C = C.filter(r => { const t = r.map(v => v.toFixed(2)).join(); return !seen.has(t) && seen.add(t); }); C = C.filter((r, i) => !C.some((q, j) => j !== i && q[0] <= r[0] + 1e-6 && q[1] <= r[1] + 1e-6 && q[2] >= r[2] - 1e-6 && q[3] >= r[3] - 1e-6 && (j < i || q.some((v, n) => Math.abs(v - r[n]) > 1e-6))));
   const big = P => P.length ? [P.reduce((a, b) => area2(b) > area2(a) ? b : a)] : [], B = rectRing(0, 0, W, H), U0 = clip('or', [...C.map(([a, b, c, d]) => rectRing(a, b, c - a, d - b)), ...tilted]); let P = closeP(U0, k.close).filter(r => area2(r) > 0);
   for (let R = k.close; P.length > 1 && R < 200; R *= 2) P = closeP(U0, R).filter(r => area2(r) > 0); // 離得太遠的零件也要連成一塊
-  P = clip('and', big(P), [B]); P = clip('not', [B], openP(clip('not', [B], P), 5)); // 離長方形不到 10 mm 的縫補平
+  P = clip('and', big(P), [B]); const B2 = rectRing(0, 0, W, H + 60); P = clip('not', [B2], openP(clip('not', [B2], P), 5)); // 離長方形不到 10 mm 的縫補平，下緣不補
   P = clip('and', openP(big(P), k.round), [B]); let r = big(P)[0];
   if (k.flow) { const L = r.reduce((s, q, i) => s + Math.hypot(q[0] - r[(i + 1) % r.length][0], q[1] - r[(i + 1) % r.length][1]), 0); r = blur(along0(r, Math.round(L / 1.2)), k.flow); } // 仿生：轉折處再揉順，外框最多縮 0.3 mm
   return tidy(r);
@@ -114,8 +125,18 @@ const softClip = (wins, inner) => clip('and', wins.map(w => turn(w)), inner).fil
   for (const o of openP([p], r0).filter(q => area2(q) > 24)) out.push(...(out.length ? openP(clip('not', [o], offset(out, RIB)), 2).filter(q => area2(q) > 24) : [o])); return out; }).map(q => tidy(closeP([q], 2).reduce((a, b) => area2(b) > area2(a) ? b : a))); // 實心的尖角也磨圓，首層退縮時才不會交叉
 // 算好整把鍵盤的外框、螺絲孔、外框支撐柱的位置，寫回每一塊板。look：{ fit: 外框貼著零件, bio: 仿生鏤空 }。兩半的外框尺寸與主控對稱時，用兩半的聯集，結果一定對稱
 function fitForm(ms, look) {
-  for (const m of ms) { m.look = look; delete m.form; } if ((!look.fit && !look.bio) || ms.some(m => m.errors.length)) return;
-  const k = look.bio ? { close: 18, round: 8.5, flow: 8 } : { close: 12, round: 6, flow: 5 }, two = ms.length > 1 && mirrored(ms[0], ms[1], false), put = (m, ring, sc, rim, nt, flip) => { m.form = { ring, rim, flip, nt }; m.cut = m.cut.filter(c => !c.screw).map((c, i) => i ? c : { t: 'poly', ring, x: 0, y: 0, w: m.W, h: m.H, r: 0 }).concat(sc.map(([x, y]) => ({ t: 'circle', x, y, r: 1.1, screw: true }))); };
-  const go = (g, fl) => { const m = g[0], C = look.fit ? g.flatMap((q, i) => contentOf(q, fl[i])) : [[0, 0, m.W, m.H]], ring = outlineOf(C, m.W, m.H, k), u = usbRoom({ ...m, form: { ring }, cut: m.cut.filter(c => !c.screw) }, m.mcu.usb), nt = u && u.cut ? rr(swapR(u.side, { x: u.x0 - 4, y: u.up ? -9 : u.y - 4, w: u.x1 - u.x0 + 8, h: u.up ? u.y + 13 : 999 })) : null; return [ring, screwsOf(ring, g, fl, m.W, m.H, nt, g.length > 1 && !two), look.draft ? [] : rimOf(ring, m.W), nt]; };
-  if (two) { const [r, s, a, nt] = go(ms, [false, true]), W = ms[0].W; put(ms[0], r, s, a, nt, false); put(ms[1], flipX([r], W)[0], s.map(([x, y]) => [r3(W - x), y]), a.map(([x, y, dx, dy, l]) => [W - x, y, -dx, dy, l]), nt && flipX([nt], W)[0], true); } else for (const m of ms) put(m, ...(m.even ? go([m, m], [false, true]) : go([m], [false])), false);
+  for (const m of ms) { m.look = look; delete m.form; if (m.pal) { m.mate = m.pal; delete m.pal; } } if (ms.some(m => m.errors.length) || (!look.fit && !look.bio && ms.every(m => m.low > m.H - 0.01))) return;
+  const k = look.bio ? { close: 18, round: 8.5, flow: 8 } : { close: 12, round: 6, flow: 5 }, two = ms.length > 1 && (ms[0].duo ??= mirrored(ms[0], ms[1], false)), put = (m, ring, sc, rim, nt, flip) => { m.form = { ring, rim, flip, nt }; m.cut = m.cut.filter(c => !c.screw).map((c, i) => i ? c : { t: 'poly', ring, x: 0, y: 0, w: m.W, h: m.H, r: 0 }).concat(sc.map(([x, y]) => ({ t: 'circle', x, y, r: 1.1, screw: true }))); };
+  // g：一起算的板子；i：外框套在哪一塊。外框一律在左半的座標裡算，右半（fl[i]）最後再翻回去
+  const ringOf = C => outlineOf(C, ms[0].W, ms[0].H, k), box = m => [[0, 0, m.W, m.low]], go = (ring, g, fl, i, even) => {
+    const m = g[i], W = m.W, mine = fl[i] ? flipX([ring], W)[0] : ring, u = usbRoom({ ...m, form: { ring: mine }, cut: m.cut.filter(c => !c.screw) }, m.mcu.usb), nt = u && u.cut ? rr(swapR(u.side, { x: u.x0 - 4, y: u.up ? -9 : u.y - 4, w: u.x1 - u.x0 + 8, h: u.up ? u.y + 13 : 999 })) : null;
+    return [screwsOf(ring, g, fl, W, m.H, nt && fl[i] ? flipX([nt], W)[0] : nt, even), look.draft ? [] : rimOf(ring, W)];
+  }, lay = (m, ring, sc, rim, nt0, flip) => { const W = m.W, r = flip ? flipX([ring], W)[0] : ring, u = usbRoom({ ...m, form: { ring: r }, cut: m.cut.filter(c => !c.screw) }, m.mcu.usb); put(m, r, flip ? sc.map(([x, y]) => [r3(W - x), y]) : sc, flip ? rim.map(([x, y, dx, dy, l]) => [W - x, y, -dx, dy, l]) : rim, u && u.cut ? rr(swapR(u.side, { x: u.x0 - 4, y: u.up ? -9 : u.y - 4, w: u.x1 - u.x0 + 8, h: u.up ? u.y + 13 : 999 })) : null, flip); };
+  if (!two) for (const m of ms) { const ring = outlineOf(look.fit ? (m.even ? [...contentOf(m, false), ...contentOf(m, true)] : contentOf(m, false)) : box(m), m.W, m.H, k), g = m.even ? [m, m] : [m], [s, a] = go(ring, g, [false, true], 0, !!m.even); lay(m, ring, s, a, null, false); }
+  else {
+    const C = ms.map((m, i) => look.fit ? contentOf(m, i === 1) : box(m)), odd = lowDiff(ms);
+    if (!odd) { const ring = ringOf([...C[0], ...C[1]]), [s, a] = go(ring, ms, [false, true], 0, false); ms.forEach((m, i) => lay(m, ring, s, a, null, i === 1)); }
+    else ms.forEach((m, i) => { const ring = ringOf([...C[i], ...clipLow(C[1 - i], C[i])]), [s, a] = go(ring, [m], [i === 1], 0, false); lay(m, ring, s, a, null, i === 1); m.form.odd = true; if (m.mate) { m.pal = m.mate; } });
+    if (odd) for (const m of ms) delete m.mate; // 下緣不同，兩半的外框和底殼各算各的
+  }
 }

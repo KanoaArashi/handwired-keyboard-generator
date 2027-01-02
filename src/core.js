@@ -8,6 +8,12 @@ const SPAN = 10;                   // 集中排列的二極體，兩個焊點的
 const DX = -3.6, DK = -3.3;       // 單鍵線往下走的 x；每鍵旁二極體的 x
 const TOP = -7.3;               // 欄線在鍵上方的轉折點
 const INSET = 7;                // 板邊保留帶
+// 下緣：最下面那顆鍵帽到外殼最外側固定 EDGE mm。CAPH：鍵帽寬的一半；SHELL：外殼比定位板大出來的寬度；LOWW：銅線中心離定位板下緣至少多遠
+const EDGE = 10, CAPH = 9.02, SHELL = 3.3, LOWW = 5.5;
+// 從鍵的中心到定位板下緣的距離。轉過的鍵用轉過以後最低的角
+const lowOf = k => { const t = (k.a || 0) * Math.PI / 180, h = ((k.w0 || k.w) - 1) * U / 2 + CAPH; return Math.abs(Math.sin(t)) * h + Math.abs(Math.cos(t)) * CAPH + EDGE - SHELL; };
+// 二極體和主控都不能放在按鍵下方，舊檔裡放在下方的一律改到上方
+const lifted = o => o.side === 'bottom' || o.bs === 'bottom' ? { ...o, side: o.side === 'bottom' ? 'top' : o.side, ...(o.bs === 'bottom' ? { bs: 'top' } : {}) } : o;
 // 兩種 RP2040 板。left / right 是元件面朝自己、USB 朝上時，由上到下的 GPIO；null 是電源、接地等
 const BOARDS = {
   promicro: { name: 'RP2040 Pro Micro 尺寸', w: 17.78, h: 33.02, span: 15.24, pad0: 3.81, holes: [],
@@ -101,26 +107,33 @@ function levels(src, tgt, P) {
 }
 
 const UPRIGHT = 6, cutOf = n => Math.ceil((n.len + 20 + (n.pin && n.kind !== 'link' ? UPRIGHT : 0)) / 10) * 10; // 接主控的那一端往上折，貼著排針多用 6 mm
-const total = m => m.nets.reduce((s, n) => s + n.len, 0), score = ms => ms.reduce((s, m) => s + total(m) + 200 * m.push, 0); // push：放不下而被推離指定位置的距離（mm），先求停在指定位置，再求線短
-// 同一種擺法的不同走線方式：欄線從上緣或下緣出去（ex）、列線往哪一側出去（re）、要繞過按鍵時走哪一邊（via）
+const total = m => m.nets.reduce((s, n) => s + n.len, 0), score = ms => ms.reduce((s, m) => s + total(m) + 200 * m.push + 300 * sagOf(m).length, 0); // push：放不下而被推離指定位置的距離（mm），先求停在指定位置，再求線短
+// 哪些鍵的正下方因為有銅線經過，下緣會超過 EDGE。每顆鍵看三個位置，底下還有別的鍵，或夾在下面一列的兩顆鍵之間，就不算
+function sagOf(m) {
+  const ks = [...m.keys, ...m.encs].map(k => ({ k, y: k.Y + lowOf(k), h: (k.w - 1) * U / 2 + CAPH })), span = m.rows.filter(r => r.length > 1).map(r => ({ y: Math.min(...r.map(k => k.Y)), a: Math.min(...r.map(k => k.X)), b: Math.max(...r.map(k => k.X)) })), out = [];
+  for (const q of ks) for (const dx of [-6, 0, 6]) { const x = q.k.X + dx; if (ks.some(t => t !== q && t.k.Y > q.k.Y + 5 && Math.abs(t.k.X - x) < t.h + 1) || span.some(t => t.y > q.k.Y + 5 && x > t.a && x < t.b)) continue; let e = 0; for (const n of m.nets) for (let i = 1; i < n.pts.length; i++) { const [a, b] = [n.pts[i - 1], n.pts[i]]; if (Math.min(a[0], b[0]) > x || Math.max(a[0], b[0]) < x) continue; const t = Math.abs(b[0] - a[0]) < 1e-9 ? 1 : (x - a[0]) / (b[0] - a[0]), y = Math.abs(b[0] - a[0]) < 1e-9 ? Math.max(a[1], b[1]) : a[1] + (b[1] - a[1]) * t; e = Math.max(e, y + LOWW - q.y); } if (e > 0.3) out.push([q.k, e]); }
+  return out;
+}
+// 同一種擺法的不同走線方式：列線往哪一側出去（re）、單鍵線走在鍵的左邊或右邊（ln）
 function plans(keys, o) {
-  const lr = o.side === 'left' || o.side === 'right', en = keys.some(isEnc), bank = o.dio === 'bank', bs = bank && ['left', 'right', 'top', 'bottom'].includes(o.bs) ? o.bs : '', vert = bs === 'top' || bs === 'bottom', out = [];
-  const ex = vert || en || o.side === 'top' ? ['t'] : lr ? ['t', 'b'] : ['b'], re = lr ? ['near'] : bs && !vert ? ['near'] : ['lo', 'hi'];
-  const opp = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }, via = (bs && opp[bs] === o.side) || (en && o.side === 'bottom') ? ['lo', 'hi'] : ['lo'];
-  for (const ln of vert ? ['l', 'r'] : ['l']) for (const e of ex) for (const r of re) for (const w of via) out.push({ ex: e, re: r, via: w, ln });
+  const lr = o.side === 'left' || o.side === 'right', bank = o.dio === 'bank', bs = bank && ['left', 'right', 'top', 'bottom'].includes(o.bs) ? o.bs : '', vert = bs === 'top' || bs === 'bottom', out = [];
+  const re = lr ? ['near'] : bs && !vert ? ['near'] : ['lo', 'hi']; // 欄線一律從上緣出去，要繞過按鍵也走上面，下緣不走線
+  for (const ln of vert ? ['l', 'r'] : ['l']) for (const r of re) out.push({ ex: 't', re: r, via: 'lo', ln });
   return out;
 }
 // 每種走法都算，由短到長檢查，第一個合格的就用
 function shortest(list, run, fine) {
   const c = list.map(v => run(v)), good = c.filter(ms => ms.every(m => !m.errors.length)).map(ms => [score(ms), ms]).sort((a, b) => a[0] - b[0]).map(q => q[1]);
-  return { pick: good.find(fine) || null, good, any: good[0] || c[0] };
+  const pick = good.find(fine) || null; if (!pick && !list[0].flat && c.some(ms => ms.some(m => m.rose))) { const q = shortest(list.map(v => ({ ...v, flat: 1 })), run, fine); if (q.pick) return q; } // 抬高列線以後不合格，就改回直直走
+  return { pick, good, any: good[0] || c[0] };
 }
 function tune(keys, opt) { // 有旋鈕時，預設走法不合格就換幾種穿線位置與斜走方式再試
-  const first = route(keys, opt); if (!keys.some(isEnc) || !first.nets || check(toPins(first)).ok) return first;
+  const first = route(keys, opt); if (!keys.some(isEnc) || !first.nets || first.vert || check(toPins(first)).ok) return first;
   for (const jog of [0, 1, 2, 3]) for (const shift of [0, 1, -1]) for (const sp of [0, 0.4]) if (jog || shift || sp) { const m = route(keys, { ...opt, jog, shift, sp }); if (m.nets && check(toPins(m)).ok) return m; }
   return first;
 }
 function build(keys, opt = {}, quick) {
+  opt = lifted(opt);
   const ps = plans(keys, opt), r = shortest(quick === 1 ? ps.slice(0, 1) : ps, v => [route(keys, { ...opt, v })], ms => quick || check(toPins(ms[0])).ok);
   if (r.pick) return r.pick[0];
   if (keys.some(isEnc)) for (const [m] of r.good) { const t = tune(keys, { ...opt, v: m.v }); if (t.nets && check(t).ok) return t; }
@@ -140,12 +153,12 @@ function spread(it, gap, block) {
 }
 const LANES = new Map(); // 二極體放上下方時，單鍵線的通道位置只和按鍵有關，算過就記住
 function route(keys, opt = {}) {
-  const o0 = { kerf: 0, round: 2, board: 'pico', side: 'top', pos: 0.5, usb: 'up', d: 1, serial: false, ball: true, dio: 'bank', ...opt }, errors = [];
+  const o0 = { kerf: 0, round: 2, board: 'pico', side: 'top', pos: 0.5, usb: 'up', d: 1, serial: false, ball: true, dio: 'bank', ...lifted(opt) }, errors = [];
   if (!o0.v) o0.v = plans(keys, o0)[0];
   // o.mir：整塊板在鏡射座標裡計算，最後再翻回來。開關翻面後兩支接腳對調：直的線改接右邊那支，才會和左半的走線對稱
   const mir = !!o0.mir, sw = { left: 'right', right: 'left' }, fl = s => sw[s] || s, lie = o0.side === 'top' || o0.side === 'bottom', vert = o0.dio === 'bank' && (o0.bs === 'top' || o0.bs === 'bottom');
   const o = mir ? { ...o0, side: fl(o0.side), bs: fl(o0.bs), usb: fl(o0.usb), pos: lie ? 1 - o0.pos : o0.pos, gx: lie && o0.gx != null ? -o0.gx : o0.gx, by: vert && o0.by ? -o0.by : o0.by, box: o0.box && { ...o0.box, x: -o0.box.x - o0.box.w } } : o0;
-  if (mir) keys = keys.map(k => ({ ...k, x: -k.x - k.w, ...(k.a ? { a: -k.a } : {}) }));
+  const src0 = keys; if (mir) keys = keys.map(k => ({ ...k, x: -k.x - k.w, ...(k.a ? { a: -k.a } : {}) }));
   const a0 = mir ? SW.A2 : SW.A, b0_ = mir ? SW.B2 : SW.B, pA = vert ? a0 : [LINE, a0[1]], pB = vert ? [b0_[0], ROW] : b0_, need0 = o0.d / 2 + 0.7, EN = mir ? { ...ENC, A: ENC.B, B: ENC.A } : ENC;
   if (!keys.length) return { errors: ['這一半沒有按鍵。'] };
   const ov = overlaps(keys), B = BOARDS[o.board], P = o.d + 0.5, ball = o.twin && B.ball2 || B.ball;
@@ -168,7 +181,8 @@ function route(keys, opt = {}) {
   const all = [...rows.flat(), ...encs];
   // 先用按鍵區左上角為原點
   for (const k of all) { k.X = (k.cx - minX) * U; k.Y = (k.y - minY + 0.5) * U; k.s = isEnc(k) ? 0 : stabOf(k.w); k.flat = isEnc(k) ? 9.4 : k.s ? 9 : 6.5; k.hw = k.s ? k.s + 4.4 : 5.5; }
-  if (vert && encs.length && (o.bs === 'top' || Math.max(...encs.map(e => e.Y)) > kt - 7)) return { errors: [o.bs === 'top' ? '有旋鈕時，二極體不能放在按鍵上方。改放下方、內側或外側。' : '二極體放在按鍵下方時，旋鈕要在最上排按鍵的上方。把旋鈕往上移，或把二極體改放內側、外側。'], R, C };
+  const low = Math.max(...all.map(k => k.Y + lowOf(k))), floor = Math.min(low, o.floor ?? 1e9); // low：定位板下緣。floor：兩半共用，取比較高的那一邊，主控和二極體排才會對稱
+  if (vert && encs.length && Math.max(...encs.map(e => e.Y)) > kt - 7) return { errors: ['二極體放在按鍵上方時，旋鈕也要在最上排按鍵的上方。把旋鈕往上移，或把二極體改放內側、外側。'], R, C };
 
   // 主控那一側當作「前方」：u 往主控的方向，v 沿著按鍵區的邊。四個方向都換成這組座標來算，hand：右半要和左半左右相反
   const sd = o.side, hand = !mir && !!o.hand && lie, hs1 = hand ? -1 : 1;
@@ -185,7 +199,7 @@ function route(keys, opt = {}) {
     if (best) best.items.push(e); else bands.push({ ri: -1, y: e.y, items: [e] });
   }
   bands.sort((a, b) => a.y - b.y); bands.forEach(b => b.items.sort((p, q) => p.cx - q.cx));
-  const bandOf = rows.map((_, ri) => bands.findIndex(b => b.ri === ri)), low = !vert && !encs.length && o.v.ex === 'b'; // low：欄線由下緣離開
+  const bandOf = rows.map((_, ri) => bands.findIndex(b => b.ri === ri));
 
   // 直的線：欄線，加上每顆旋鈕的 4 條（按壓、B、接地、A）。先決定左右順序，順序不變就不會交叉
   const lines = vert ? [] : Array.from({ length: C }, (_, c) => ({ id: 'C' + c, kind: 'col', c, cx: mean(rows.flat().filter(k => k.col === c).map(k => k.cx)) })), slots = [];
@@ -196,7 +210,7 @@ function route(keys, opt = {}) {
   }
   slots.sort((a, b) => a.g - b.g || a.e.cx - b.e.cx);
   for (const { e, g } of [...slots].reverse()) lines.splice(g, 0, ...['SW', 'B', 'G', 'A'].map(p => ({ id: `E${e.n}${p}`, kind: 'enc', e, p, dx: p === 'SW' ? EN.swx : EN[p][0] })));
-  lines.forEach((l, i) => { const on = bands.map((b, bi) => b.items.some(k => l.e ? k === l.e : k.col === l.c && !isEnc(k)) ? bi : -1).filter(v => v >= 0); l.pts = []; l.first = low ? on[0] : 0; l.last = low ? bands.length - 1 : on[on.length - 1]; });
+  lines.forEach((l, i) => { const on = bands.map((b, bi) => b.items.some(k => l.e ? k === l.e : k.col === l.c && !isEnc(k)) ? bi : -1).filter(v => v >= 0); l.pts = []; l.first = 0; l.last = on[on.length - 1]; });
   const ordOf = k => isEnc(k) ? lines.findIndex(l => l.e === k) : lines.findIndex(l => l.kind === 'col' && l.c === k.col);
   const termX = (l, b) => { if (l.e) return b.items.includes(l.e) ? l.e.X + l.dx : null; const k = b.items.find(q => !isEnc(q) && q.col === l.c); return k ? k.X + pA[0] : null; };
   const RT = Math.max(SW.post + o.d / 2 + 0.3, 1.3 + need0 - 1.2), LEFT = k => isEnc(k) ? 7.2 + P : -LINE + need0 + 0.05, RIGHT = k => isEnc(k) ? Math.max(5.4, 3 + P) : RT; // 路過的線要離焊點和中央柱夠遠
@@ -224,7 +238,7 @@ function route(keys, opt = {}) {
   });
 
   // 旋鈕的平行線要換位時，從上一顆鍵的接腳下方就開始斜走，斜率夠緩才不會擠在一起
-  if (!low) bands.forEach((b, bi) => {
+  bands.forEach((b, bi) => {
     const nx = bands[bi + 1]; if (!nx) return;
     const act = lines.filter(l => bi < l.last).map(l => ({ l, q: l.pts[bi], n: l.pts[bi + 1] })), near = act.filter(t => t.l.e && Math.abs(t.n.x - t.q.x) > 2);
     for (const { l, q, n } of act) {
@@ -239,26 +253,28 @@ function route(keys, opt = {}) {
   // 放左右側（橫走）：一列一組，單鍵線走在兩列按鍵之間。放上下方（直走，vert）：一欄一組，單鍵線走在兩欄按鍵之間
   const auto = back[o.v.re], outLeft = !vert && (['left', 'right'].includes(o.bs) && o.dio === 'bank' ? o.bs === 'left' : lie ? auto === 'l' : sd === 'left'), e1 = outLeft ? -1 : 1;
   const bank = { exit: [], end: [], x: 0, keys: [], dist: 0 }, core = { x0: 0, y0: 0, x1: kw, y1: kh }, ports = []; // core：按鍵區加二極體排；ports：每條線離開 core 的位置
+  // 列線離開最後一顆鍵以後，如果會從比較高的鍵下方經過，就先抬高到那些鍵的下緣範圍內（各列順序不變）
+  let lastUp = -1e9, rose = false; const rise = (k, e, y) => { const t = all.filter(q => q.Y < k.Y - 5 && e * (q.X - k.X) + (q.w - k.w) * U / 2 > 4), v = Math.max(lastUp + P + 0.4, ...t.map(q => q.Y + lowOf(q) - LOWW)), u = o.v.flat || !t.length || v > y - 1.2 ? y : v; lastUp = Math.max(lastUp, u); if (u < y) rose = true; return u; };
   const slope = src => 1 / Math.tan(Math.min(Math.PI / 4, Math.acos(Math.min(0.999, (o.d + 0.25) / Math.min(9, ...src.slice(1).map((v, i) => v - src[i])))))); // 一束平行斜線的斜率依最窄的線距決定，線才不會擠在一起
   if (vert) {
     const top = o.bs === 'top', e2 = top ? -1 : 1, edge = top ? 0 : kh, bd = bands.map(b => ({ ri: b.ri, items: b.items.filter(k => !isEnc(k)) })).filter(b => b.items.length); if (!top) bd.reverse(); // bd[0] 最靠近二極體
-    const cols = Array.from({ length: C }, () => []); bd.forEach((b, r) => b.items.forEach(k => { k.lane = cols[k.col].length;  cols[k.col].push({ k, r }); })); // lane 0 離二極體最近，直直走；越遠的越靠左
+    if (encs.length) bd.unshift({ ri: -1, items: encs, enc: true }); // 旋鈕在最上面自成一帶，單鍵線從旁邊繞過去
+    const cols = Array.from({ length: C }, () => []); bd.forEach((b, r) => b.enc || b.items.forEach(k => { k.lane = cols[k.col].length;  cols[k.col].push({ k, r }); })); // lane 0 離二極體最近，直直走；越遠的越靠左
     // own：每條線離開軸腳後先靠到 LX，左右兩半鏡射後才會完全對稱。lane 在鍵的左邊（lf[c] = 1）或右邊（0），橫向錯位時每欄各挑合適的一邊
     const LX = SW.A[0], RX = RT, need = need0, hiY = ROW - need, loY = SW.post + 0.15 + o.d / 2;
     const refX = (c, r) => { const f = cols[c].find(q => q.r === r); if (f) return f.k.X; const a = cols[c].filter(q => q.r < r).pop(), b = cols[c].find(q => q.r > r); return a && b ? a.k.X + (b.k.X - a.k.X) * (r - a.r) / (b.r - a.r) : (a || b).k.X; };
-    const clear = (r, x, k, up) => { const it = bd[r].items, q = it.includes(k) ? k : it.reduce((a, b) => Math.abs(b.X - x) - b.s < Math.abs(a.X - x) - a.s ? b : a), st = q.s && Math.abs(Math.abs(x - q.X) - q.s) < 12; return q.Y + (up ? (st ? Math.min(hiY, -6.9 - o.d / 2) : hiY) : st ? 8.4 + o.d / 2 : loY); };
+    const HB = 7.2 + o.d / 2, HV = 9.3, clear = (r, x, k, up) => { const it = bd[r].items; if (bd[r].enc) return it.reduce((a, b) => Math.abs(b.X - x) < Math.abs(a.X - x) ? b : a).Y + (up ? -HV : HV); const q = it.includes(k) ? k : it.reduce((a, b) => Math.abs(b.X - x) - b.s < Math.abs(a.X - x) - a.s ? b : a), st = q.s && Math.abs(Math.abs(x - q.X) - q.s) < 12; return q.Y + (up ? (st ? Math.min(hiY, -6.9 - o.d / 2) : hiY) - (r === 1 && bd[0].enc ? 1 : 0) : st ? 8.4 + o.d / 2 : loY); };
     const span = (r, a, b, up) => { // 從 a 橫走到 b 時，要避開這一列的接腳與衛星軸，y 最多能到哪
       const x0 = Math.min(a, b) + 0.01, x1 = Math.max(a, b) - 0.01, hit = (x, w) => x + w > x0 && x - w < x1, v = [up ? 1e6 : -1e6];
-      for (const q of bd[r].items) { if (hit(q.X - 1.6, 4.8 + need - 1.2)) v.push(q.Y + (up ? hiY : loY)); if (q.s && [-1, 1].some(z => hit(q.X + z * q.s, 3.8 + o.d / 2))) v.push(q.Y + (up ? Math.min(hiY, -6.9 - o.d / 2) : 8.4 + o.d / 2)); }
+      for (const q of bd[r].items) { if (bd[r].enc) { if (hit(q.X, HB)) v.push(q.Y + (up ? -HV : HV)); continue; } if (hit(q.X - 1.6, 4.8 + need - 1.2)) v.push(q.Y + (up ? hiY : loY)); if (q.s && [-1, 1].some(z => hit(q.X + z * q.s, 3.8 + o.d / 2))) v.push(q.Y + (up ? Math.min(hiY, -6.9 - o.d / 2) : 8.4 + o.d / 2)); }
       return up ? Math.min(...v) : Math.max(...v);
     };
     const want = o.d + (o.d > 1.1 ? 0.3 : 0.25), place = (p, g, lf, sq) => {
-      const l = bd.map((b, r) => { // 每一帶裡所有直的線，由左到右
-        const it = cols.flatMap((c, ci) => { const w = c.filter(q => q.r >= r).map(q => q.r === r ? { k: q.k, fix: 1, want: q.k.X + LX } : { k: q.k, want: refX(ci, r) + (lf[ci] ? LX - p * q.k.lane : RX + 0.05 + p * (q.k.lane - (c.some(z => z.r <= r) ? 1 : 0))) }); return lf[ci] ? w.reverse() : w; });
-        const block = b.items.flatMap(k => [[k.X + LX - g, k.X + RX], ...(k.s ? [-1, 1].map(q => [k.X + q * k.s - 3.8 - o.d / 2, k.X + q * k.s + 3.8 + o.d / 2]) : [])]), x = spread(it, g, block);
-        return x && { at: new Map(it.map((q, i) => [q.k, x[i]])), order: it.map(q => q.k) };
-      });
-      if (!l.every(Boolean)) return null;
+      const l = []; for (let r = bd.length - 1; r >= 0; r--) { const b = bd[r]; // 每一帶裡所有直的線，由左到右
+        const it = b.enc ? l[r + 1] && l[r + 1].order.map(k => ({ k, want: l[r + 1].at.get(k) })) : cols.flatMap((c, ci) => { const w = c.filter(q => q.r >= r).map(q => q.r === r ? { k: q.k, fix: 1, want: q.k.X + LX } : { k: q.k, want: refX(ci, r) + (lf[ci] ? LX - p * q.k.lane : RX + 0.05 + p * (q.k.lane - (c.some(z => z.r <= r) ? 1 : 0))) }); return lf[ci] ? w.reverse() : w; });
+        if (!it) return null; const block = b.enc ? b.items.map(e => [e.X - HB, e.X + HB]) : b.items.flatMap(k => [[k.X + LX - g, k.X + RX], ...(k.s ? [-1, 1].map(q => [k.X + q * k.s - 3.8 - o.d / 2, k.X + q * k.s + 3.8 + o.d / 2]) : [])]), x = spread(it, g, block);
+        if (!x) return null; l[r] = { at: new Map(it.map((q, i) => [q.k, x[i]])), order: it.map(q => q.k) };
+      }
       let gap = 9; const turn = []; // 兩列之間換位：先試斜走，太擠就改成直角轉彎、各線錯開高度（turn）
       for (let r = bd.length - 1; r > 0; r--) {
         turn[r] = new Map(); const seg = l[r].order.map(k => { const f = cols[k.col].find(q => q.r === r)?.k, n = cols[k.col].find(q => q.r === r - 1)?.k, a = l[r].at.get(k), b = l[r - 1].at.get(k); return [[a, clear(r, a, f, top)], [b, clear(r - 1, b, n, !top)]]; }), gp = i => { const [[a, b], [c, d]] = [seg[i - 1], seg[i]]; return Math.min(ptSeg(a, c, d), ptSeg(b, c, d), ptSeg(c, a, b), ptSeg(d, a, b)); };
@@ -275,20 +291,20 @@ function route(keys, opt = {}) {
     };
     const n = Math.max(...cols.map(c => c.length));
     const fit = (lf, sq) => { let b = null; for (let p = Math.max(P, Math.min(3, U / (n + 0.6))); p > P - 0.01; p -= 0.15) for (const g of [Math.min(p, 2.2), P]) { const q = place(p, g, lf, sq); if (q && (!b || q.gap > b.gap + 1e-6)) { b = q; if (q.gap >= want) return b; } } return b; };
-    const flat = bd.flatMap(b => b.items), at = new Map(flat.map((k, i) => [k, i])), sig = [o.bs, o.d, mir, o.box ? 1 : 0, o.v.ln, ...flat.map(k => [k.X, k.Y, k.w, k.col].map(r3).join(' '))].join(), hit = LANES.get(sig);
+    const flat = bd.flatMap(b => b.enc ? [] : b.items), at = new Map(flat.map((k, i) => [k, i])), sig = [o.bs, encs.map(e => r3(e.X) + ' ' + r3(e.Y)).join('/'), o.d, mir, o.box ? 1 : 0, o.v.ln, ...flat.map(k => [k.X, k.Y, k.w, k.col].map(r3).join(' '))].join(), hit = LANES.get(sig);
     let lf = Array(C).fill(o.v.ln !== 'r'), best = hit ? { ...hit, l: hit.l.map(q => ({ at: new Map(q.o.map((i, j) => [flat[i], q.x[j]])), order: q.o.map(i => flat[i]) })), turn: hit.turn.map(q => new Map(q.map(([i, y]) => [flat[i], y]))) } : fit(lf);
     if (!hit) for (const sq of [0, 1]) { // 先全用斜走，每欄各試左右；還是太擠才用直角轉彎
       if (sq && !(best && best.gap >= want)) { const q = fit(lf, 1); if (q && (!best || q.gap > best.gap + 1e-6)) best = q; }
       for (let i = 0; i < C && !(best && best.gap >= want); i++) { const f = lf.map((v, k) => k === i ? !v : v), q = fit(f, sq); if (q && (!best || q.gap > best.gap + 1e-6)) { best = q; lf = f; } }
     }
     if (best && !hit) { if (LANES.size > 60) LANES.clear(); LANES.set(sig, { p: best.p, gap: best.gap, l: best.l.map(q => ({ o: q.order.map(k => at.get(k)), x: q.order.map(k => q.at.get(k)) })), turn: Array.from(best.turn, q => q ? [...q].map(([k, y]) => [at.get(k), y]) : []) }); }
-    if (!best) return { errors: [`二極體放按鍵${top ? '上' : '下'}方時，單鍵線擠不進兩欄按鍵之間。改放${top ? '下' : '上'}方、內側或外側，或換細一點的線。`], R, C };
+    if (!best) return { errors: ['二極體放按鍵上方時，單鍵線擠不進兩欄按鍵之間。換細一點的線，或把二極體改放內側、外側。'], R, C };
     const lv = best.l;
     const ord = lv[0].order, src = ord.map(k => lv[0].at.get(k)), pd = Math.max(2.3, best.p); let last = null;
     const tgt = spread(ord.map((k, i) => ({ want: src[i] })), 2.3, []).map((v, i) => { const same = i && ord[i].col === ord[i - 1].col, x = last === null ? v : Math.max(v, last + (same ? 2.3 : 2.9)); return last = x; });
     // by：二極體排中心離按鍵區中央多遠，沒指定就取單鍵線最直的位置
     const sh0 = mean(tgt.map((v, i) => v - src[i])), mid0 = (tgt[0] + tgt[tgt.length - 1] - kw) / 2, mv0 = o.by == null ? (sh0 > 0.05 ? -sh0 : 0) : Math.max(-150, Math.min(150, +o.by)) - mid0, by = mid0 + mv0; for (let i = 0; i < tgt.length; i++) tgt[i] += mv0;
-    const off = Math.max(...tgt.map((v, i) => Math.abs(v - src[i]))), cot = slope(src), dist = Math.max(off < 0.01 ? 3.5 : 3.5 + cot * off, o.bl || 0, o.bgx == null ? 0 : Math.min(200, o.bgx + 1)), ya = edge + e2 * dist, yc = ya + e2 * SPAN;
+    const off = Math.max(...tgt.map((v, i) => Math.abs(v - src[i]))), cot = slope(src), dist = Math.max(off < 0.01 ? 3.5 : 3.5 + cot * off, lines.length ? 3.8 + (lines.length - 1) * P : 0, o.bl || 0, o.bgx == null ? 0 : Math.min(200, o.bgx + 1)), ya = edge + e2 * dist, yc = ya + e2 * SPAN;
     Object.assign(bank, { dist, by, bx: 0 }); core[top ? 'y0' : 'y1'] = yc + e2; const lx = lv.flatMap(q => [...q.at.values()]); core.x0 = Math.min(0, tgt[0] - 1.5, Math.min(...lx) - P); core.x1 = Math.max(kw, tgt[tgt.length - 1] + 1.5, Math.max(...lx) + P); // 單鍵線可能比最外側的鍵帽還外面
     ord.forEach((k, i) => {
       const own = bd.findIndex(b => b.items.includes(k)), path = [[k.X + pA[0], k.Y + pA[1]]], x0 = k.X + LX; if (Math.abs(pA[0] - LX) > 0.01) path.push([x0, k.Y + pA[1] + e2 * Math.abs(pA[0] - LX)]); path.push([x0, clear(own, x0, k, top)]);
@@ -304,21 +320,24 @@ function route(keys, opt = {}) {
       bank.exit.push(x); bank.end.push(x === a ? b : a); ports.push({ id: 'C' + c, side: top ? 't' : 'b', x, y: yc });
     }
     // 列線：橫著穿過每顆鍵的另一支腳；遇到衛星軸就從上方繞過
-    const outL = lie ? auto === 'l' : sd === 'left';
+    const outL = lie ? auto === 'l' : sd === 'left'; bank.rowSide = outL ? 'l' : 'r';
     rows.forEach((r, i) => {
       const w = []; for (const k of r) w.push([k.X - 7.8, k.Y + pB[1]], [k.X + 5.6, k.Y + pB[1]]); // 銅腳都在左側，轉彎留在離腳遠的地方
       const f = r[0], z = r[r.length - 1], one = k => [k.X + pB[0], k.Y + pB[1]], trim = (w, k, d) => { const e = one(k); let i = w.findIndex(q => d * (q[0] - e[0]) >= -1e-6); return [e, ...w.slice(i).filter(q => Math.hypot(q[0] - e[0], q[1] - e[1]) > 0.01)]; };
-      const t = outL ? trim([...w].reverse(), z, -1) : trim(w, f, 1); t.reverse(); bank.rows = bank.rows || []; bank.rows[i] = t; ports.push({ id: 'R' + i, side: outL ? 'l' : 'r', x: t[0][0], y: t[0][1] });
+      const t = outL ? trim([...w].reverse(), z, -1) : trim(w, f, 1); t.reverse(); const e = outL ? -1 : 1, x = t[0][0] + e, u = rise(outL ? f : z, e, t[0][1]); if (u < t[0][1]) t.unshift([x, u], [x, t[0][1]]); bank.rows = bank.rows || []; bank.rows[i] = t; ports.push({ id: 'R' + i, side: outL ? 'l' : 'r', x: t[0][0], y: t[0][1] });
     });
+    // 旋鈕的線：先往上，再從按鍵和二極體排之間橫著往外走，和列線同一側
+    [...lines].sort((a, b) => (outL ? -1 : 1) * (b.pts[0].x - a.pts[0].x)).forEach((l, i) => { l.up = -1.5 - i * P; });
   } else if (o.dio === 'bank') {
     const src = [], tgt = [], big = Math.max(...rows.map(r => r.length)), pb = (U - 4.4) / Math.max(1, big - 1), pd = Math.min(3, U / (big + 0.6), pb >= 2.2 ? pb : 9), pg = pb >= 2.2 ? 4.4 : pd; let maxY = 0; // 列與列之間留較大的間隔
-    if (pd < 2.2) return { errors: [`二極體放在按鍵左右側時，每列最多 8 鍵，目前有 ${big} 鍵。把二極體改放按鍵上方或下方、改成分離式，或把「二極體」改為每鍵旁。`], R, C };
+    if (pd < 2.2) return { errors: [`二極體放在按鍵左右側時，每列最多 8 鍵，目前有 ${big} 鍵。把二極體改放按鍵上方、改成分離式，或把「二極體」改為每鍵旁。`], R, C };
     let prev = -Infinity;
     for (let ri = 0; ri < R; ri++) {
       const bi = bandOf[ri], its = bands[bi].items, chain = outLeft ? [...its] : [...its].reverse();
       while (isEnc(chain[chain.length - 1])) chain.pop(); // 最外側的旋鈕沒有單鍵線經過
       const inner = chain.filter(k => !isEnc(k)), n = inner.length, yMax = Math.max(...chain.map(k => k.Y));
       let end = bi < bands.length - 1 ? U + (o.tight ? SW.B2[1] - 0.02 : pB[1] - 0.25) - Math.max(need0, o.d + 0.2) : 40; // 下一列的軸腳之前要收完；兩半用同一個界線才會對稱
+      end = Math.min(end, low - LOWW - yMax); // 最下面一列的單鍵線也不能超出下緣
       for (const e of encs) if (e.Y > yMax + 9) end = Math.min(end, e.Y - 7.5 - 2.05 - yMax);
       const lanes = p => { // 逐條往下放，避開沿途的衛星軸與旋鈕接腳
         let last = SW.post + o.d / 2 + 0.3 - p; return inner.map(k => {
@@ -329,9 +348,10 @@ function route(keys, opt = {}) {
         });
       };
       const tilt = Math.max(0, ...chain.slice(1, -1).map((k, i) => Math.abs(k.Y - chain[i].Y))), pMin = Math.max(o.d + 0.3, (o.d + 0.21) * Math.hypot(1, tilt / 8.05));
+      const open = chain.some(k => !all.some(q => q.Y > k.Y + 5 && Math.abs(q.X - k.X) < (q.w + k.w) * U / 2 - 3)); if (open && lanes(pMin)[n - 1] <= EDGE + CAPH - SHELL - LOWW) end = Math.min(end, EDGE + CAPH - SHELL - LOWW);
       let p = Math.max(1.9, pMin); while (p > pMin && lanes(p)[n - 1] > end) p = Math.max(p - 0.05, pMin);
       const y = lanes(p);
-      if (y[n - 1] > end + 1e-6) return { errors: [`第 ${ri + 1} 列有 ${n} 條單鍵線，擠不進兩列按鍵之間。換細一點的線、把二極體換到另一側或按鍵上下方、把旋鈕移到離二極體最遠的一側，或把「二極體」改為每鍵旁。`], R, C };
+      if (y[n - 1] > end + 1e-6) return { errors: [`第 ${ri + 1} 列有 ${n} 條單鍵線，擠不進兩列按鍵之間。換細一點的線、把二極體改放按鍵上方、把旋鈕移到離二極體最遠的一側，或把「二極體」改為每鍵旁。`], R, C };
       const ys = y.map(v => chain[0].Y + v), mid = (ys[0] + ys[n - 1]) / 2;
       let t0 = Math.max(mid - (n - 1) * pd / 2, prev + pg); // 列與列之間留 4.4 mm，夾座的窗口才隔得開
       inner.forEach((k, j) => {
@@ -342,7 +362,7 @@ function route(keys, opt = {}) {
       });
       bank.exit.push(t0); prev = t0 + (n - 1) * pd; bank.end.push(prev);
     }
-    const n = tgt.length - 1, top0 = Math.min(0, 0.6 - tgt[0]), by = Math.max(top0 - 40, Math.min(Math.max(0, kh + 52 - tgt[n]), +o.by || 0)), bx = Math.max(0, Math.min(60, +o.bx || 0)); // 上下位移與離按鍵的額外距離
+    const n = tgt.length - 1, top0 = Math.min(0, 0.6 - tgt[0]), by = Math.min(floor - INSET - tgt[n], Math.max(top0 - 40, +o.by || 0)), bx = Math.max(0, Math.min(60, +o.bx || 0)); // 上下位移與離按鍵的額外距離
     for (const a of [tgt, bank.exit, bank.end]) a.forEach((v, i) => { a[i] = v + by; });
     // 指定的距離放不下直角走法時，單鍵線改成一束平行斜線
     const cot = slope(src), off = Math.max(...src.map((v, i) => Math.abs(tgt[i] - v))), dia = 3.5 + cot * off;
@@ -352,8 +372,8 @@ function route(keys, opt = {}) {
     core[outLeft ? 'x0' : 'x1'] = bank.x + e1; core.y0 = Math.min(0, tgt[0] - 0.6); core.y1 = Math.max(kh, Math.max(maxY, tgt[n]) + 1);
     // 列線從每組最靠近主控的那一端出去
     for (let i = 0; i < R; i++) { const a = bank.exit[i], b = bank.end[i], sF = face[outLeft ? 'l' : 'r'], f = v => fw(bank.x, v), flip = sF === 'far' ? o.v.via === 'hi' : sF !== 'near' && f(b)[0] > f(a)[0]; if (flip) { bank.exit[i] = b; bank.end[i] = a; } ports.push({ id: 'R' + i, side: outLeft ? 'l' : 'r', x: bank.x, y: bank.exit[i] }); }
-  } else rows.forEach((r, i) => { const it = bands[bandOf[i]].items, k = outLeft ? it[0] : it[it.length - 1]; ports.push({ id: 'R' + i, side: outLeft ? 'l' : 'r', x: k.X, y: k.Y + k.flat }); });
-  for (const l of lines) { const q = low ? l.pts[l.pts.length - 1] : l.pts[0]; ports.push({ id: l.id, gnd: l.p === 'G', side: low ? 'b' : 't', x: q.x, y: low ? q.y1 : q.y0 }); }
+  } else rows.forEach((r, i) => { const it = bands[bandOf[i]].items, k = outLeft ? it[0] : it[it.length - 1], e = outLeft ? -1 : 1, x = k.X + e * (k.hw + 1.5), y = k.Y + k.flat, u = rise(k, e, y); ports.push({ id: 'R' + i, side: outLeft ? 'l' : 'r', x: u < y ? x : k.X, y: u, up: u < y && [[x, u], [x, y]] }); });
+  for (const l of lines) { const q = l.pts[0]; ports.push({ id: l.id, gnd: l.p === 'G', side: l.up == null ? 't' : bank.rowSide, x: q.x, y: l.up ?? q.y0 }); }
 
   // ---- core 以外的走線（u、v 座標）。所有線依繞行順序排好，順序不變就不會交叉 ----
   const c = rect(core.x0, core.y0, core.x1, core.y1), b0 = rect(0, 0, kw, kh), grp = { near: [], lo: [], hi: [], far: [] };
@@ -362,7 +382,7 @@ function route(keys, opt = {}) {
   const loG = [...(o.v.via === 'lo' ? grp.far : []), ...grp.lo], hiG = [...grp.hi, ...(o.v.via === 'hi' ? grp.far : [])], seq = [...loG, ...grp.near, ...hiG], N = seq.length;
   loG.forEach((p, i) => { p.src = c.v0 - 1.5 - (loG.length - 1 - i) * P; }); grp.near.forEach(p => { p.src = p.v; }); hiG.forEach((p, i) => { p.src = c.v1 + 1.5 + i * P; });
   grp.far.forEach((p, i) => { p.fu = c.u0 - 1.5 - (o.v.via === 'lo' ? grp.far.length - 1 - i : i) * P; });
-  const free = { lo: loG.length ? loG[0].src - INSET : Math.min(b0.v0 - INSET - 1, c.v0 - INSET), hi: hiG.length ? hiG[hiG.length - 1].src + INSET : Math.max(b0.v1 + INSET + 1, c.v1 + INSET) }; // 不算主控時，板子在 v 方向的範圍
+  const free = { lo: loG.length ? loG[0].src - INSET : Math.min(b0.v0 - INSET - 1, c.v0 - INSET), hi: hiG.length ? hiG[hiG.length - 1].src + INSET : Math.max(b0.v1 + INSET + 1, c.v1 + INSET) }; if (!lie) free.hi = Math.min(free.hi, floor); // 不算主控時，板子在 v 方向的範圍
 
   // 主控：轉四個方向都可以。先算每個焊盤在 u、v 座標裡的位置
   const side90 = o.usb === 'left' || o.usb === 'right', mw = side90 ? B.h : B.w, mh = side90 ? B.w : B.h, lay = lie !== side90, mu = lie ? mh : mw, mv = lie ? mw : mh; // lay：焊盤排和按鍵區的邊垂直
@@ -375,7 +395,7 @@ function route(keys, opt = {}) {
   const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.usb], z0 = fw(0, 0), dF = fw(...dir).map((v, i) => v - z0[i]); // USB 在 u、v 座標裡朝哪
   let pos = o.pos ?? 0; if (hand) pos = 1 - pos; if (!lie && dF[1] > 0) pos = 1 - pos;
   const v0 = o.at ? b0.v0 + o.at.y : !lie && o.gy != null ? kt + o.gy : lie && o.gx != null ? hs1 * (kw / 2 + o.gx) - mv / 2 : dF[1] ? (free.lo + 1) + (free.hi - free.lo - 2 - mv) * pos : b0.v0 + (b0.v1 - b0.v0 - mv) * pos;
-  const mv0 = dF[1] && !o.at && (lie ? o.gx : o.gy) == null && free.hi - free.lo - 2 < mv ? (pos > 0.5 ? free.hi - 1 - mv : free.lo + 1) : v0, mv1 = mv0 + mv;
+  const mvA = dF[1] && !o.at && (lie ? o.gx : o.gy) == null && free.hi - free.lo - 2 < mv ? (pos > 0.5 ? free.hi - 1 - mv : free.lo + 1) : v0, vTop = lie ? mvA : Math.min(mvA, floor - mv - (dF[1] ? 1 : INSET - 1)), mv0 = vTop - (o.lift || 0), mv1 = mv0 + mv; // 主控放側邊時也不能比下緣低。lift：繞過主控下方的線還要再往上讓多少
   // 依序把線配到焊盤：焊盤也照繞行順序排，切開的位置每種都試，總長最短的那種
   const by1 = k => (a, b) => a[k] - b[k], A = usable.filter(p => lay ? p.pv < mv / 2 : p.pu < mu / 2).sort(by1(lay ? 'pu' : 'pv')), Z = usable.filter(p => !A.includes(p)).sort(by1(lay ? 'pu' : 'pv'));
   const loop = lay ? [...[...A].reverse(), ...Z] : [...A, ...[...Z].reverse()], turnCost = 90; // 近的一排由上到下、遠的一排由下到上
@@ -412,8 +432,10 @@ function route(keys, opt = {}) {
   });
   // 板框：線離板邊 INSET；主控的 USB 端和尾端可以貼到板邊 1 mm
   const mr = { u0: mu0 - (dF[0] ? 1 : INSET), u1: mu1 + (dF[0] ? 1 : INSET), v0: mv0 - (dF[1] ? 1 : INSET), v1: mv1 + (dF[1] ? 1 : INSET) }, ex = Object.values(ext).flat().map(q => fw(...q));
+  const over = lie ? 0 : Math.max(-1e9, ...ex.filter(q => q[0] > mu0 - 0.01).map(q => q[1])) + LOWW - floor; if (over > 0.01 && (o.lift || 0) < 90) return route(src0, { ...o0, lift: (o.lift || 0) + over }); // 繞過主控的線會超出下緣，主控往上讓
   const own = { far: b0.u0 - Math.min(b0.u0 - INSET - 1, c.u0 - INSET, mr.u0, ...ex.map(q => q[0] - INSET)), near: Math.max(b0.u1 + INSET + 1, c.u1 + INSET, mr.u1, ...ex.map(q => q[0] + INSET)) - b0.u1, lo: b0.v0 - Math.min(free.lo, mr.v0, ...ex.map(q => q[1] - INSET)), hi: Math.max(free.hi, mr.v1, ...ex.map(q => q[1] + INSET)) - b0.v1 };
-  const geo = { ...own, x: mu0 - b0.u1, y: mv0 - b0.v0, bl: bank.dist || 0, fl: o.at || (lie ? o.gx : o.gy) != null || !dF[1] ? 0 : pos < 0.5 ? -1 : 1 }, M4 = o.pad ? Object.fromEntries(Object.keys(own).map(k => [k, Math.max(own[k], o.pad[k])])) : own, even = !!o.even && lie && Math.abs((bk(mu0, mv0)[0] + bk(mu1, mv1)[0]) / 2 - kw / 2) < 0.06; // 左右對稱：較小的那一半在四周補到一樣大
+  if (lie) own.far = low - kh; else own.hi = low - kh; // 下緣固定
+  const geo = { ...own, low, up: !!o.lift || mv0 < mvA, x: mu0 - b0.u1, y: mv0 - b0.v0, bl: bank.dist || 0, fl: o.at || (lie ? o.gx : o.gy) != null || !dF[1] ? 0 : pos < 0.5 ? -1 : 1 }, M4 = o.pad ? Object.fromEntries(Object.keys(own).map(k => [k, Math.max(own[k], o.pad[k])])) : own, even = !!o.even && lie && Math.abs((bk(mu0, mv0)[0] + bk(mu1, mv1)[0]) / 2 - kw / 2) < 0.06; // 左右對稱：較小的那一半在四周補到一樣大
   if (even) M4[face.l] = M4[face.r] = Math.max(M4[face.l], M4[face.r]); // 一體式、主控置中：左右留一樣寬
   const ox2 = M4[face.l], oy = M4[face.t], W = ox2 + kw + M4[face.r], H = oy + kh + M4[face.b], [cx0, cy0] = bk(mu0, mv0), [cx1, cy1] = bk(mu1, mv1), mx = Math.min(cx0, cx1) + ox2, my = Math.min(cy0, cy1) + oy;
   for (const k of all) { k.X += ox2; k.Y += oy; }
@@ -431,8 +453,9 @@ function route(keys, opt = {}) {
   };
   for (const l of lines) {
     const p = [], ks = [];
+    if (l.up != null) p.push([l.pts[0].x, l.up + oy]);
     l.pts.forEach((q, i) => {
-      if (!(low && !i)) p.push([q.x, q.y0]);
+      p.push([q.x, q.y0]);
       if (q.e) {
         const at = v => [q.e.X + v[0], q.e.Y + v[1]], j = v => { const t = at(v); joints.push({ net: l.id, x: t[0], y: t[1], key: q.e, t: l.p }); };
         ks.push(q.e);
@@ -442,10 +465,8 @@ function route(keys, opt = {}) {
         return;
       }
       if (q.k) { ks.push(q.k); joints.push({ net: l.id, x: q.x, y: q.k.Y + pA[1], key: q.k, pin: 'A' }); }
-      if (low && !i) p.push([q.x, q.k.Y + pA[1]]);
-      p.push([q.x, !low && i === l.pts.length - 1 ? q.k.Y + pA[1] : q.y1]);
+      p.push([q.x, i === l.pts.length - 1 ? q.k.Y + pA[1] : q.y1]);
     });
-    if (low) { p.reverse(); ks.reverse(); }
     add(l.id, l.kind, ks, p); if (l.e) Object.assign(nets[nets.length - 1], { p: l.p, n: l.e.n });
   }
   const single = (q, cat, pin) => { // 單鍵線與它的二極體
@@ -466,7 +487,7 @@ function route(keys, opt = {}) {
       b = [[xOf(it[0]), it[0].Y + it[0].flat]];
       it.forEach((k, j) => { const n = it[j + 1]; if (n) b.push([k.X + k.hw, k.Y + k.flat], [Math.max(n.X - n.hw, k.X + k.hw), n.Y + n.flat]); });
       const z = it[it.length - 1]; b.push([xOf(z), z.Y + z.flat]);
-      if (!outLeft) b.reverse();
+      if (!outLeft) b.reverse(); const up = ports.find(p => p.id === 'R' + i).up; if (up) b.unshift(...up);
       r.forEach(k => {
         joints.push({ net: 'R' + i, x: k.X + DK, y: k.Y + k.flat, key: k }, { net: 'D' + k.id, x: k.X + pB[0], y: k.Y + pB[1], key: k, pin: 'B' });
         diodes.push({ key: k, pts: [[k.X + pB[0], k.Y + pB[1]], [k.X + DK, k.Y - 0.2], [k.X + DK, k.Y + k.flat]] });
@@ -494,7 +515,9 @@ function route(keys, opt = {}) {
   for (const [a, b] of B.holes) { const [x, y] = spin(a, b); cut.push({ t: 'circle', x: mx + x, y: my + y, r: 1.1 - o.kerf, pico: true }); }
   let box = null;
   if (o.dio === 'bank') { const q = diodes.flatMap(d => d.pts), xs = q.map(v => v[0]), ys = q.map(v => v[1]), px = vert ? 1.5 : 1, py = vert ? 1 : 1.5, x = Math.min(...xs) - px, y = Math.min(...ys) - py; box = { x, y, w: Math.max(...xs) + px - x, h: Math.max(...ys) + py - y, side: vert ? o.bs : outLeft ? 'left' : 'right', bx: bank.bx, by: bank.by, gx: bank.dist - 1 }; }
-  const out = { errors, v: o.v, push, vert, mir, even, mids: mids.map(([x, r]) => [x - ox2, r]), ball, W, H, R, C, box, round: o.round, keys: rows.flat(), encs, need, rows, nets, joints, diodes, bank: o.dio === 'bank', cut, mcu, avail, d: o.d, P, block: { x: ox2, y: oy, w: kw, h: kh, top: oy + kt, bot: oy + kb }, geo };
+  const out = { errors, v: o.v, push, vert, mir, even, mids: mids.map(([x, r]) => [x - ox2, r]), ball, W, H, R, C, box, round: o.round, keys: rows.flat(), encs, need, rows, nets, joints, diodes, bank: o.dio === 'bank', cut, mcu, avail, d: o.d, P, rose, low: oy + low, block: { x: ox2, y: oy, w: kw, h: kh, top: oy + kt, bot: oy + kb }, geo };
+  // 二極體放側邊時，單鍵線要橫著走到那一側。從比較高的鍵下方經過就會把下緣撐寬，這種擺法不給用
+  if (o.dio === 'bank' && !vert) { const g = sagOf(out).reduce((a, b) => b[1] > a[1] ? b : a, [null, 0]); if (g[1] > 3) return { errors: [`二極體放在這一側，銅線會從「${g[0].l || '無標籤'}」的下方經過，下緣會變成 ${Math.round(EDGE + g[1])} mm。下緣固定 ${EDGE} mm，請把二極體改放按鍵上方或另一側。`], R, C }; }
   if (mir) { // 翻回實際座標
     const f = x => W - x, pt = q => { q[0] = f(q[0]); };
     for (const k of new Set([...out.keys, ...encs])) { k.X = f(k.X); k.x = -k.x - k.w; k.cx = k.x + k.w / 2; if (k.a) k.a = -k.a; }
@@ -529,6 +552,7 @@ function buildPair(L, R, oL, oR, quick) {
   const p = pairAny(L, R, oL, oR, quick), [a, b] = p; if (!a.errors.length && !b.errors.length && mirrored(a, b)) { a.mate = b; b.mate = a; a.right = false; b.right = true; } return p; // mate：另一半，支撐柱要一起算才會對稱
 }
 function pairAny(L, R, oL, oR, quick) {
+  oL = lifted(oL); oR = lifted(oR);
   const all = plans([...L, ...R], oL), ps = quick === 1 ? all.slice(0, 1) : all, en = [...L, ...R].some(isEnc);
   let first = null;
   for (const v of [{ mir: true, twin: true }, { twin: true }, { mir: true }, {}]) {
@@ -540,9 +564,9 @@ function pairAny(L, R, oL, oR, quick) {
 }
 function pairOnce(L, R, oL, oR, run) {
   const fit = mirrorFit(L, R), e = {}; let a, b;
-  for (let it = 0; it < 6; it++) {
+  for (let it = 0; it < 8; it++) {
     a = run(L, { ...oL, ...e, box: fit.box[0] }); const flip = m => m.mids && m.mids.map(([v, r]) => [m.block.w - v, r]); b = run(R, { ...oR, ...e, box: fit.box[1], mids: flip(a) }); if (a.errors.length || b.errors.length) return [a, b];
-    const p = a.geo, q = b.geo, K = ['far', 'near', 'lo', 'hi'], at = { x: Math.max(p.x, q.x), y: (p.fl > 0 ? Math.max : Math.min)(p.y, q.y) }, bl = Math.max(p.bl, q.bl), pad = Object.fromEntries(K.map(k => [k, Math.max(p[k], q[k])]));
+    const p = a.geo, q = b.geo; if (e.floor == null && Math.abs(p.low - q.low) > 1e-6) { e.floor = Math.min(p.low, q.low); continue; } const K = ['far', 'near', 'lo', 'hi'], at = { x: Math.max(p.x, q.x), y: (p.fl > 0 && !p.up && !q.up ? Math.max : Math.min)(p.y, q.y) }, bl = Math.max(p.bl, q.bl), pad = Object.fromEntries(K.map(k => [k, Math.max(p[k], q[k])]));
     if ([...K, 'x', 'y', 'bl'].every(k => Math.abs(p[k] - q[k]) < 1e-6)) return [a, b];
     if (e.at && Math.abs(at.x - p.x) + Math.abs(at.x - q.x) + Math.abs(at.y - p.y) + Math.abs(at.y - q.y) + Math.abs(bl - p.bl) + Math.abs(bl - q.bl) < 1e-6) { // 位置已一致，只剩板框要補齊
       a = run(L, { ...oL, ...e, box: fit.box[0], pad: { ...pad } }); b = run(R, { ...oR, ...e, box: fit.box[1], pad: { ...pad }, mids: flip(a) }); return [a, b];
@@ -640,6 +664,7 @@ function faults(m, only) {
     for (const c of m.cut) if (c.t === 'circle' && c.r < 2 && !(c.screw && m.form)) obs((c.screw ? 3.6 : 2.2) + m.d / 2, c.x, c.y, '離螺絲孔太近');
     for (const d of m.diodes) { if (d.id === n.id || (n.kind === (m.vert ? 'col' : 'row') && (m.vert ? d.key.col : d.key.row) === +n.id.slice(1))) continue; let h = null; for (let i = 1; i < n.pts.length && !h; i++) for (let j = 1; j < d.pts.length && !h; j++) h = segHit(n.pts[i - 1], n.pts[i], d.pts[j - 1], d.pts[j]); if (h && !n.auto.some((q, i) => i && d.pts.some((_, j) => j && segHit(n.auto[i - 1], q, d.pts[j - 1], d.pts[j])))) put(n, h[0], h[1], `跨過「${d.key.l || '無標籤'}」的二極體`); }
     const lim = m.d / 2 + 3.5, o = n.pts.find(q => q[0] < lim || q[1] < lim || q[0] > m.W - lim || q[1] > m.H - lim); if (o && !n.auto.some(q => q[0] < lim || q[1] < lim || q[0] > m.W - lim || q[1] > m.H - lim)) put(n, o[0], o[1], '太靠近板邊');
+    const u = n.pts.find(q => q[1] > m.low - LOWW + 0.05); if (u) put(n, u[0], u[1], '超出下緣');
   }
   return out;
 }
@@ -667,8 +692,8 @@ function check(m) {
   for (const c of cross) for (const t of m.joints) minX = Math.min(minX, Math.hypot(t.x - c.h[0], t.y - c.h[1]));
   const uniq = new Set(m.keys.map(k => k.row + ',' + k.col)).size === m.keys.length;
   const need = m.d / 2 + 0.7; // 線邊到他線焊點中心至少 0.7；同層線邊距至少 0.2
-  const man = faults(m);
-  return { same, cross: cross.length, minJ, minX, gap, uniq, need, needGap, man, ok: !man.length && !m.stuck && !same && uniq && minJ >= need && minX >= 2 && gap >= needGap };
+  const man = faults(m), dip = m.low == null ? 0 : Math.max(0, ...m.nets.map(n => Math.max(...n.pts.map(q => q[1])))) + LOWW - m.low; // dip：銅線超出下緣多少
+  return { same, dip, cross: cross.length, minJ, minX, gap, uniq, need, needGap, man, ok: !man.length && !m.stuck && dip < 0.05 && !same && uniq && minJ >= need && minX >= 2 && gap >= needGap };
 }
 
 // ---- 匯出 ----

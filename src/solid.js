@@ -121,6 +121,8 @@ function cradleMesh(c, T) {
 const PROF = { flat: [[0, EASE], [FOOT, EASE], [FOOT, 0]], soft: [[0, 0.8], [0.2, 0.5], [0.4, 0.3], [0.6, 0.15], [0.8, 0.05], [1, 0]] };
 // 任意圈往外推 e，點數不變，上下兩圈才能一點對一點接起來
 function grown(r, e) { if (!e) return r; const s = area2(r) > 0 ? 1 : -1, n = r.length, N = r.map((p, i) => { const q = r[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [s * (q[1] - p[1]) / l, -s * (q[0] - p[0]) / l]; }); return r.map((p, i) => { const a = N[(i + n - 1) % n], b = N[i], k = e / Math.max(0.5, 1 + a[0] * b[0] + a[1] * b[1]); return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k]; }); }
+// 往外推 e 以後，有沒有哪一段會反過來走。有的話兩端併成一點，不然孔的邊緣會打結，網格就有破口
+function unknot(r, e) { for (let g = 0; g < 60 && r.length > 8; g++) { const o = grown(r, e), n = r.length, i = r.findIndex((p, i) => { const q = r[(i + 1) % n], a = o[i], b = o[(i + 1) % n]; return (q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1]) <= 0; }); if (i < 0) break; const j = (i + 1) % n, m = [(r[i][0] + r[j][0]) / 2, (r[i][1] + r[j][1]) / 2]; r = r.map((p, k) => k === i ? m : p).filter((p, k) => k !== j); } return r; }
 const grownBy = (r, e) => { const s = area2(r) > 0 ? 1 : -1, n = r.length, N = r.map((p, i) => { const q = r[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [s * (q[1] - p[1]) / l, -s * (q[0] - p[0]) / l]; }); return r.map((p, i) => { const a = N[(i + n - 1) % n], b = N[i], k = e(i) / Math.max(0.5, 1 + a[0] * b[0] + a[1] * b[1]); return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k]; }); };
 // 一圈牆從正面一路做到 LIP。at(e)：往實心內縮 e 的圈（外框變小，孔變大）
 function skirt(at, hole, prof, tri) {
@@ -295,6 +297,7 @@ function plateShape(m, hw, usb = m.mcu.usb, dw = 0.7) {
   if (weak.length) windows = cutout([...solids, ...weak.map(h => ({ x: h.x - h.r - WALL, y: h.y - h.r - WALL, w: 2 * (h.r + WALL), h: 2 * (h.r + WALL) }))]);
   if (weak.length && room) wins = softClip(windows, room);
   if (wins && !(m.look && m.look.bio)) { const at = thru.filter(h => h.screw && wins.some(w => w.some((p, i) => ptSeg([h.x, h.y], p, w[(i + 1) % w.length]) < 3.1))), disc = at.map(h => circRing(h.x, h.y, 3.4, 48)); if (at.length) wins = wins.flatMap(w => clip('and', [w], disc).length ? openP(clip('not', [w], disc), 1.5).filter(r => area2(r) > 48).map(r => tidy(r)) : [w]); } // 磨圓角的時候可能又靠近螺絲柱，再讓一次
+  if (wins) wins = wins.map(w => unknot(w, 0.8));
   const A = r => Math.abs(area2(r)) / 2, sum = a => a.reduce((p, q) => p + q, 0), soft = wins || windows.map(w => softRing(w, 0, SOFT)), bolt = sum(thru.map(h => Math.PI * h.r * h.r)), full = form ? area2(form.ring) / 2 : W * H - 7.7, ring0 = form ? form.ring : frameRing(W, H, 3, 0);
   // 定位板在插座的位置開缺口
   let ring = form && form.ring; if (tab) { const K = m.cas.link, kx = m.cas.flip ? W - K.x : K.x; ring = tidy(clip('not', [turn(ring0)], [tab.ring]).reduce((a, b) => area2(b) > area2(a) ? b : a)).reduce((l, p) => { const q = l[l.length - 1]; if (!q || Math.hypot(p[0] - kx, p[1] - K.y) > 14 || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.3) l.push(p); return l; }, []); }
